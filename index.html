@@ -41,6 +41,29 @@
       </div>
     </section>
 
+    <section class="btc-tiles" id="posisi" aria-label="Posisi dibanding riwayat">
+      <div class="btc-card">
+        <p class="btc-label">Persentil MVRV, 4 tahun</p>
+        <p class="btc-value"><span data-v="p4"></span></p>
+        <p class="btc-sub">Persen hari dengan MVRV sama atau lebih rendah dari hari ini. Seluruh riwayat: <span data-v="pall"></span>. Ini posisi, bukan sinyal.</p>
+      </div>
+      <div class="btc-card">
+        <p class="btc-label">Perubahan harga 7 hari</p>
+        <p class="btc-value"><span data-v="chg7"></span></p>
+        <p class="btc-sub">30 hari: <span data-v="chg30"></span></p>
+      </div>
+      <div class="btc-card">
+        <p class="btc-label">Jarak dari harga tertinggi</p>
+        <p class="btc-value"><span data-v="athgap"></span></p>
+        <p class="btc-sub">Tertinggi sepanjang data: <span data-v="athinfo"></span></p>
+      </div>
+      <div class="btc-card">
+        <p class="btc-label">Rentang harga 1 tahun</p>
+        <p class="btc-value btc-value-sm"><span data-v="yrange"></span></p>
+        <p class="btc-sub">Terendah sampai tertinggi, harga harian.</p>
+      </div>
+    </section>
+
     <div class="btc-filters" id="filter" role="group" aria-label="Filter grafik">
       <label>Rentang waktu
         <select class="btc-select" id="btc-range">
@@ -56,6 +79,7 @@
           <option value="log">Logaritmik</option>
         </select>
       </label>
+      <label class="btc-check"><input type="checkbox" id="btc-halving" checked> Tandai halving</label>
     </div>
 
     <section class="btc-card" id="grafik-harga">
@@ -64,9 +88,11 @@
         <li data-series="price"><span class="btc-key-line btc-s1"></span>Harga BTC</li>
         <li data-series="realized"><span class="btc-key-line btc-s2"></span>Realized price</li>
         <li><span class="btc-key-band"></span>Periode harga di bawah realized price</li>
+        <li id="legend-halving"><span class="btc-key-halving"></span>Halving Bitcoin</li>
       </ul>
       <div class="btc-chart btc-chart-price" id="price-chart"></div>
       <p class="btc-note">Arahkan kursor ke grafik, atau fokus grafik lalu tekan panah kiri dan kanan, untuk membaca nilai per hari.</p>
+      <p class="btc-actions"><button type="button" class="btc-btn" data-png="price-chart" data-name="harga-vs-realized-price">Unduh PNG</button></p>
     </section>
 
     <section class="btc-card" id="grafik-mvrv">
@@ -76,6 +102,7 @@
         <li><span class="btc-key-ref"></span>MVRV = 1, harga sama dengan realized price</li>
       </ul>
       <div class="btc-chart btc-chart-mvrv" id="mvrv-chart"></div>
+      <p class="btc-actions"><button type="button" class="btc-btn" data-png="mvrv-chart" data-name="mvrv">Unduh PNG</button></p>
     </section>
 
     <section class="btc-card" id="cek-silang">
@@ -86,6 +113,7 @@
         <li><span class="btc-key-ref"></span>Selisih 0%</li>
       </ul>
       <div class="btc-chart btc-chart-recon" id="recon-chart"></div>
+      <p class="btc-actions"><button type="button" class="btc-btn" data-png="recon-chart" data-name="cek-silang">Unduh PNG</button></p>
       <p class="btc-note">Selisih = (Coin Metrics / BGeometrics - 1) x 100. Data gratis BGeometrics hanya tersedia <span data-v="bgspan"></span>, dengan jeda sekitar 7 hari.</p>
     </section>
 
@@ -97,6 +125,21 @@
           <tbody id="table-rows"></tbody>
         </table>
       </div>
+      <p class="btc-actions"><button type="button" class="btc-btn" data-csv>Unduh CSV, semua riwayat</button></p>
+    </details>
+
+    <details class="btc-details btc-card" id="tanya-jawab">
+      <summary>Tanya jawab</summary>
+      <dl class="btc-faq">
+        <dt>Bagaimana realized price dihitung?</dt>
+        <dd>Realized cap dibagi jumlah BTC yang beredar. Realized cap menghargai tiap koin pada harga saat koin itu terakhir berpindah on-chain. Di halaman ini angkanya diturunkan dari harga dibagi MVRV (Coin Metrics).</dd>
+        <dt>Apa artinya kalau harga di bawah realized price?</dt>
+        <dd>MVRV di bawah 1, jadi rata-rata pemegang sedang rugi di atas kertas. Periode seperti ini ditandai dengan area abu-abu di grafik harga. Jumlah siklusnya sedikit, jadi ini bahan membaca kondisi, bukan sinyal beli.</dd>
+        <dt>Apa bedanya dengan True Market Mean?</dt>
+        <dd>True Market Mean, yang di beberapa situs dilabeli rata-rata biaya investor aktif, adalah ukuran lain dari harga perolehan. Metrik itu tidak tersedia di data gratis Coin Metrics, jadi tidak dihitung di halaman ini.</dd>
+        <dt>Apa arti persentil MVRV?</dt>
+        <dd>Persen hari dalam periode itu dengan MVRV sama atau lebih rendah dari hari ini. Nilai tinggi berarti MVRV sedang relatif tinggi dibanding riwayatnya sendiri. Riwayatnya hanya beberapa siklus, jadi jangan dibaca sebagai peluang.</dd>
+      </dl>
     </details>
 
     <details class="btc-details btc-card" id="cara-baca">

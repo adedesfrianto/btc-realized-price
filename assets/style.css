@@ -97,3 +97,14 @@ a { color: var(--series-1); }
 .btc-details ul { padding-left: 1.2em; margin: 8px 0 0; }
 .btc-foot { font-size: var(--fs-caption); color: var(--text-2); }
 .btc-foot p { margin: 0; }
+
+.btc-key-halving { width: 16px; height: 0; display: inline-block; border-top: 1px dashed var(--ref); }
+.btc-check { flex-direction: row !important; align-items: center; gap: 6px !important; padding-bottom: 7px; }
+.btc-value-sm { font-size: 1.15rem; white-space: normal; }
+.btc-actions { margin: 10px 0 0; }
+.btc-btn { font: inherit; font-size: 14px; color: var(--text); background-color: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+.btc-btn:hover { border-color: var(--ref); }
+.btc-btn:focus-visible { outline: 2px solid var(--ref); outline-offset: 2px; }
+.btc-faq { margin: 8px 0 0; }
+.btc-faq dt { font-weight: 600; margin-top: 10px; }
+.btc-faq dd { margin: 2px 0 0; color: var(--text-2); }

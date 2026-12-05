@@ -11,6 +11,8 @@
   const SNAPSHOT_URL = 'data/btc_coinmetrics.json';
   const RANGES = ['1y', '4y', '2015', 'all'];
   const SCALES = ['linear', 'log'];
+  // Tanggal halving Bitcoin (blok 210.000, 420.000, 630.000, 840.000).
+  const HALVINGS = ['2012-11-28', '2016-07-09', '2020-05-11', '2024-04-20'];
   const S1 = 'var(--series-1)';
   const S2 = 'var(--series-2)';
 
@@ -46,6 +48,7 @@
   const query = new URLSearchParams(location.search);
   if (RANGES.includes(query.get('rentang'))) state.range = query.get('rentang');
   if (SCALES.includes(query.get('skala'))) state.scale = query.get('skala');
+  state.halving = query.get('halving') !== '0';
   const forceSnapshot = query.get('sumber') === 'salinan';
 
   // ---------- Data ----------
@@ -136,6 +139,30 @@
     let prev = null;
     for (let i = rp.length - 1; i >= 0; i--) if (rp[i].date <= ref) { prev = rp[i]; break; }
     return Object.assign({}, last, {realized_chg_30d_pct: prev ? (last.realized / prev.realized - 1) * 100 : null});
+  }
+
+  // Angka tambahan: perubahan harga, jarak dari ATH, rentang 1 tahun, persentil MVRV.
+  // Persentil = persen hari dengan MVRV sama atau lebih rendah dari hari terakhir.
+  function stats(rp) {
+    const last = rp[rp.length - 1];
+    const back = (days) => {
+      const t = new Date(last.date + 'T00:00:00Z');
+      t.setUTCDate(t.getUTCDate() - days);
+      const ref = t.toISOString().slice(0, 10);
+      for (let i = rp.length - 1; i >= 0; i--) if (rp[i].date <= ref) return rp[i];
+      return null;
+    };
+    const chg = (days) => { const p = back(days); return p ? (last.price / p.price - 1) * 100 : null; };
+    const ath = rp.reduce((m, r) => (r.price > m.price ? r : m), rp[0]);
+    const yr = rp.filter((r) => r.date >= fromDate('1y', last.date));
+    const perc = (rows) => (rows.filter((r) => r.mvrv <= last.mvrv).length / rows.length) * 100;
+    return {
+      chg7: chg(7), chg30: chg(30), ath,
+      athGap: (last.price / ath.price - 1) * 100,
+      yLo: d3.min(yr, (r) => r.price), yHi: d3.max(yr, (r) => r.price),
+      p4: perc(rp.filter((r) => r.date >= fromDate('4y', last.date))),
+      pAll: perc(rp)
+    };
   }
 
   function buildRecon(rp, bg) {
@@ -262,6 +289,18 @@
       }
     }
 
+    if (o.halvings) {
+      const [d0, d1] = x.domain();
+      o.halvings.filter((h) => h >= d0 && h <= d1).forEach((h) => {
+        const hx = x(h);
+        back.append('line').attr('x1', hx).attr('x2', hx).attr('y1', top).attr('y2', H - bottom)
+          .style('stroke', 'var(--ref)').attr('stroke-width', 1).attr('stroke-dasharray', '3 3').attr('shape-rendering', 'crispEdges');
+        const edge = hx > W - right - 70;
+        back.append('text').attr('x', edge ? hx - 4 : hx + 4).attr('y', top + 10).attr('text-anchor', edge ? 'end' : 'start')
+          .style('fill', 'var(--text-2)').style('font-size', '11px').text('Halving ' + fYear(h));
+      });
+    }
+
     const [t0, t1] = x.domain();
     const years = (t1 - t0) / (365.25 * 864e5);
     const maxTicks = Math.max(2, Math.floor(iw / 80));
@@ -359,7 +398,8 @@
     recon: document.getElementById('recon-chart'),
     table: document.getElementById('table-rows'),
     range: document.getElementById('btc-range'),
-    scale: document.getElementById('btc-scale')
+    scale: document.getElementById('btc-scale'),
+    halving: document.getElementById('btc-halving')
   };
 
   function renderSummary() {
@@ -373,6 +413,15 @@
     setText('mvrv', num2(l.mvrv));
     setText('gap', pct(l.gap_pct));
     setText('rchg', pct(l.realized_chg_30d_pct));
+    const st = stats(state.rp);
+    const pr = (v) => fmt(',.0f')(v) + '%';
+    setText('p4', pr(st.p4));
+    setText('pall', pr(st.pAll));
+    setText('chg7', pct(st.chg7));
+    setText('chg30', pct(st.chg30));
+    setText('athgap', pct(st.athGap));
+    setText('athinfo', usd(st.ath.price) + ' pada ' + fDay(st.ath.t));
+    setText('yrange', usd(st.yLo) + ' sampai ' + usd(st.yHi));
   }
 
   function renderStatus() {
@@ -392,6 +441,9 @@
     if (!state.rp) return;
     const rows = inRange(state.rp);
     const log = state.scale === 'log';
+    const halv = state.halving ? HALVINGS.map(parse) : null;
+    const hl = document.getElementById('legend-halving');
+    if (hl) hl.hidden = !state.halving;
     const span = rows.length ? ' dari ' + fDay(rows[0].t) + ' sampai ' + fDay(rows[rows.length - 1].t) : '';
     if (rows.length < 2) {
       msg(els.price, 'Tidak ada data di rentang ini.');
@@ -400,7 +452,7 @@
       const lp = legendLabel('price', 'Harga BTC');
       const lr = legendLabel('realized', 'Realized price');
       chart(els.price, {
-        rows, height: 320, log, yZero: !log, bands: ['price', 'realized'],
+        rows, height: 320, log, yZero: !log, bands: ['price', 'realized'], halvings: halv,
         series: [{key: 'price', color: S1}, {key: 'realized', color: S2}],
         yFmt: usdTick, endFmt: usd,
         aria: 'Grafik garis ' + lp + ' dan ' + lr + span,
@@ -412,7 +464,7 @@
       });
       const lm = legendLabel('mvrv', 'MVRV');
       chart(els.mvrv, {
-        rows, height: 200, log, yZero: false, ref: 1,
+        rows, height: 200, log, yZero: false, ref: 1, halvings: halv,
         series: [{key: 'mvrv', color: S1}],
         yFmt: (v) => fmt(',.2~f')(v), endFmt: num2,
         aria: 'Grafik garis ' + lm + span + ', dengan garis acuan di 1',
@@ -470,17 +522,21 @@
 
   els.range.value = state.range;
   els.scale.value = state.scale;
+  els.halving.checked = state.halving;
   const onFilter = () => {
     state.range = els.range.value;
     state.scale = els.scale.value;
     const q = new URLSearchParams(location.search);
     q.set('rentang', state.range);
     q.set('skala', state.scale);
+    state.halving = els.halving.checked;
+    q.set('halving', state.halving ? '1' : '0');
     history.replaceState(null, '', '?' + q.toString() + location.hash);
     renderCharts();
   };
   els.range.addEventListener('change', onFilter);
   els.scale.addEventListener('change', onFilter);
+  els.halving.addEventListener('change', onFilter);
 
   let lastWidth = 0;
   let frame = 0;
@@ -491,6 +547,76 @@
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(renderCharts);
   }).observe(els.price);
+
+  // ---------- Unduh ----------
+
+  function saveBlob(blob, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  // PNG: salin gaya yang sudah dihitung ke klon SVG (variabel CSS tidak ikut terbawa), lalu gambar ke canvas.
+  function downloadPng(btn) {
+    const el = document.getElementById(btn.dataset.png);
+    const svg = el && el.querySelector('svg');
+    if (!svg || !state.rp) return;
+    const clone = svg.cloneNode(true);
+    const src = [svg, ...svg.querySelectorAll('*')];
+    const dst = [clone, ...clone.querySelectorAll('*')];
+    const props = ['fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-linejoin', 'stroke-linecap', 'opacity', 'display',
+      'font-family', 'font-size', 'font-weight', 'text-anchor', 'shape-rendering'];
+    src.forEach((n, i) => {
+      const cs = getComputedStyle(n);
+      props.forEach((p) => dst[i].style.setProperty(p, cs.getPropertyValue(p)));
+    });
+    clone.removeAttribute('tabindex');
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    const W = +svg.getAttribute('width');
+    const H = +svg.getAttribute('height');
+    const head = 44, foot = 28, scale = 2;
+    const card = el.closest('.btc-card');
+    const bg = getComputedStyle(card).backgroundColor;
+    const body = getComputedStyle(document.body);
+    const title = card.querySelector('h2').textContent;
+    const last = state.rp[state.rp.length - 1];
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = W * scale;
+      c.height = (H + head + foot) * scale;
+      const g = c.getContext('2d');
+      g.scale(scale, scale);
+      g.fillStyle = bg;
+      g.fillRect(0, 0, W, H + head + foot);
+      g.fillStyle = body.color;
+      g.font = '600 16px ' + body.fontFamily;
+      g.fillText(title, 12, 28);
+      g.drawImage(img, 0, head);
+      g.font = '12px ' + body.fontFamily;
+      g.globalAlpha = 0.7;
+      g.fillText('Sumber: Coin Metrics Community (CC BY-NC 4.0), data per ' + fDay(last.t) + '. Edukasi, bukan rekomendasi.', 12, H + head + 18);
+      c.toBlob((b) => b && saveBlob(b, 'btc-' + btn.dataset.name + '-' + last.date + '.png'), 'image/png');
+    };
+    img.src = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(clone)], {type: 'image/svg+xml;charset=utf-8'}));
+  }
+
+  function downloadCsv() {
+    if (!state.rp) return;
+    const lines = ['tanggal,harga_usd,realized_price_usd,mvrv,jarak_harga_pct'];
+    state.rp.forEach((r) => lines.push([r.date, r.price.toFixed(2), r.realized.toFixed(2), r.mvrv.toFixed(4), r.gap_pct.toFixed(2)].join(',')));
+    saveBlob(new Blob([lines.join('\n') + '\n'], {type: 'text/csv;charset=utf-8'}), 'btc-realized-price-coinmetrics-' + state.rp[state.rp.length - 1].date + '.csv');
+  }
+
+  document.addEventListener('click', (ev) => {
+    const png = ev.target.closest('[data-png]');
+    if (png) downloadPng(png);
+    else if (ev.target.closest('[data-csv]')) downloadCsv();
+  });
 
   // ---------- Muat ----------
 
