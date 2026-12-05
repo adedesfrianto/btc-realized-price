@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bitcoin: harga vs realized price</title>
+  <meta name="description" content="Harga Bitcoin dibanding realized price (rata-rata harga beli pemegang) dan MVRV, dari data gratis Coin Metrics, dengan cek silang ke BGeometrics.">
+  <meta name="color-scheme" content="light dark">
+  <link rel="stylesheet" href="assets/style.css">
+  <script src="assets/vendor/d3.v7.min.js" defer></script>
+  <script src="assets/app.js" defer></script>
+</head>
+<body>
+  <main class="btc" id="btc">
+    <header id="ringkasan">
+      <h1 class="btc-title">Bitcoin: harga vs realized price</h1>
+      <p class="btc-lede" id="lede">Per <span data-v="date"></span>, harga BTC <b data-v="price"></b> berada <b data-v="pos"></b> realized price <b data-v="realized"></b>, jadi rata-rata pemegang sedang <b data-v="pnl"></b> di atas kertas.</p>
+      <p class="btc-status" id="status" aria-live="polite">Memuat data dari Coin Metrics...</p>
+    </header>
+
+    <section class="btc-tiles" id="angka-terbaru" aria-label="Angka terbaru">
+      <div class="btc-card">
+        <p class="btc-label">Harga BTC</p>
+        <p class="btc-value"><span data-v="price"></span></p>
+        <p class="btc-sub">Harga harian per <span data-v="date"></span></p>
+      </div>
+      <div class="btc-card">
+        <p class="btc-label">Realized price</p>
+        <p class="btc-value"><span data-v="realized"></span></p>
+        <p class="btc-sub"><span data-v="rchg"></span> dibanding 30 hari sebelumnya</p>
+      </div>
+      <div class="btc-card">
+        <p class="btc-label">MVRV</p>
+        <p class="btc-value"><span data-v="mvrv"></span></p>
+        <p class="btc-sub">Harga dibagi realized price. Di bawah 1 berarti rata-rata pemegang rugi.</p>
+      </div>
+      <div class="btc-card">
+        <p class="btc-label">Jarak harga ke realized price</p>
+        <p class="btc-value"><span data-v="gap"></span></p>
+        <p class="btc-sub">Positif berarti harga di atas realized price.</p>
+      </div>
+    </section>
+
+    <div class="btc-filters" id="filter" role="group" aria-label="Filter grafik">
+      <label>Rentang waktu
+        <select class="btc-select" id="btc-range">
+          <option value="1y">1 tahun terakhir</option>
+          <option value="4y" selected>4 tahun terakhir</option>
+          <option value="2015">Sejak 2015</option>
+          <option value="all">Semua, sejak Juli 2010</option>
+        </select>
+      </label>
+      <label>Skala sumbu
+        <select class="btc-select" id="btc-scale">
+          <option value="linear" selected>Linear</option>
+          <option value="log">Logaritmik</option>
+        </select>
+      </label>
+    </div>
+
+    <section class="btc-card" id="grafik-harga">
+      <h2 class="btc-h2">Harga BTC dan realized price (USD)</h2>
+      <ul class="btc-legend" aria-label="Legenda">
+        <li data-series="price"><span class="btc-key-line btc-s1"></span>Harga BTC</li>
+        <li data-series="realized"><span class="btc-key-line btc-s2"></span>Realized price</li>
+        <li><span class="btc-key-band"></span>Periode harga di bawah realized price</li>
+      </ul>
+      <div class="btc-chart btc-chart-price" id="price-chart"></div>
+      <p class="btc-note">Arahkan kursor ke grafik, atau fokus grafik lalu tekan panah kiri dan kanan, untuk membaca nilai per hari.</p>
+    </section>
+
+    <section class="btc-card" id="grafik-mvrv">
+      <h2 class="btc-h2">MVRV: harga dibagi realized price</h2>
+      <ul class="btc-legend" aria-label="Legenda">
+        <li data-series="mvrv"><span class="btc-key-line btc-s1"></span>MVRV</li>
+        <li><span class="btc-key-ref"></span>MVRV = 1, harga sama dengan realized price</li>
+      </ul>
+      <div class="btc-chart btc-chart-mvrv" id="mvrv-chart"></div>
+    </section>
+
+    <section class="btc-card" id="cek-silang">
+      <h2 class="btc-h2">Cek silang dengan BGeometrics</h2>
+      <p class="btc-lede" id="recon-text">Dalam rentang yang dipilih, realized price turunan Coin Metrics berbeda rata-rata <b data-v="rmean"></b> dari angka BGeometrics, paling jauh <b data-v="rmax"></b>, dari <b data-v="rn"></b> hari yang tanggalnya ada di kedua sumber.</p>
+      <ul class="btc-legend" aria-label="Legenda">
+        <li data-series="diff_pct"><span class="btc-key-line btc-s1"></span>Selisih Coin Metrics terhadap BGeometrics</li>
+        <li><span class="btc-key-ref"></span>Selisih 0%</li>
+      </ul>
+      <div class="btc-chart btc-chart-recon" id="recon-chart"></div>
+      <p class="btc-note">Selisih = (Coin Metrics / BGeometrics - 1) x 100. Data gratis BGeometrics hanya tersedia <span data-v="bgspan"></span>, dengan jeda sekitar 7 hari.</p>
+    </section>
+
+    <details class="btc-details btc-card" id="tabel">
+      <summary>Tabel 30 hari terakhir</summary>
+      <div class="btc-table-wrap">
+        <table class="btc-table">
+          <thead><tr><th scope="col">Tanggal</th><th scope="col">Harga BTC</th><th scope="col">Realized price</th><th scope="col">MVRV</th><th scope="col">Jarak harga</th></tr></thead>
+          <tbody id="table-rows"></tbody>
+        </table>
+      </div>
+    </details>
+
+    <details class="btc-details btc-card" id="cara-baca">
+      <summary>Cara baca dan sumber data</summary>
+      <ul>
+        <li><b>Realized price</b> adalah nilai seluruh BTC yang beredar, masing-masing dihargai pada harga saat koin itu terakhir berpindah on-chain, lalu dibagi jumlah suplai. Angka ini bisa dibaca sebagai rata-rata harga beli pemegang.</li>
+        <li><b>MVRV</b> adalah market cap dibagi realized cap, sama dengan harga dibagi realized price.</li>
+        <li>Realized price di halaman ini dihitung sebagai harga / MVRV dari Coin Metrics Community API (metrik PriceUSD dan CapMVRVCur). Metrik realized cap langsung tidak dibuka untuk akses gratis.</li>
+        <li>Tiap penyedia menghitung realized cap dengan cara yang sedikit berbeda, jadi angkanya tidak persis sama dengan penyedia lain. Bagian cek silang menunjukkan besar bedanya terhadap BGeometrics.</li>
+        <li>Data diambil langsung dari API setiap halaman dibuka. Kalau API Coin Metrics tidak bisa dihubungi, halaman memakai salinan data yang tersimpan di repo, dan baris status di atas menyebutkannya.</li>
+      </ul>
+    </details>
+
+    <footer class="btc-foot">
+      <p>Data: <a href="https://coinmetrics.io/community-network-data/" rel="noopener">Coin Metrics Community</a> (lisensi CC BY-NC 4.0) dan <a href="https://charts.bgeometrics.com/" rel="noopener">BGeometrics</a>. Halaman ini untuk edukasi, bukan rekomendasi beli atau jual.</p>
+    </footer>
+  </main>
+</body>
+</html>

@@ -1,0 +1,524 @@
+/* Bitcoin: harga vs realized price.
+ * Realized price = harga / MVRV, dari Coin Metrics Community API (PriceUSD, CapMVRVCur).
+ * Data diambil langsung dari browser; kalau gagal, pakai salinan di data/btc_coinmetrics.json.
+ * BGeometrics hanya diambil langsung, untuk cek silang.
+ */
+(() => {
+  'use strict';
+
+  const CM_URL = 'https://community-api.coinmetrics.io/v4/timeseries/asset-metrics?assets=btc&metrics=PriceUSD,CapMVRVCur&frequency=1d&page_size=10000';
+  const BG_URL = 'https://bitcoin-data.com/v1/realized-price';
+  const SNAPSHOT_URL = 'data/btc_coinmetrics.json';
+  const RANGES = ['1y', '4y', '2015', 'all'];
+  const SCALES = ['linear', 'log'];
+  const S1 = 'var(--series-1)';
+  const S2 = 'var(--series-2)';
+
+  // Format angka dan tanggal gaya Indonesia.
+  const loc = d3.formatLocale({decimal: ',', thousands: '.', grouping: [3], currency: ['$', ''], minus: '-'});
+  const tloc = d3.timeFormatLocale({
+    dateTime: '%A, %e %B %Y %X', date: '%d/%m/%Y', time: '%H.%M.%S', periods: ['AM', 'PM'],
+    days: ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'],
+    shortDays: ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'],
+    months: ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'],
+    shortMonths: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+  });
+  const parse = d3.utcParse('%Y-%m-%d');
+  const fDay = tloc.utcFormat('%-d %b %Y');
+  const fYear = tloc.utcFormat('%Y');
+  const fMonth = tloc.utcFormat('%b %Y');
+  const fLocalTime = tloc.format('%-d %b %Y %H.%M');
+  const fmt = (spec) => loc.format(spec);
+  const usd = (v) => {
+    if (v == null || !isFinite(v)) return 'n/a';
+    const a = Math.abs(v);
+    return '$' + (a >= 100 ? fmt(',.0f')(v) : a >= 1 ? fmt(',.2f')(v) : fmt('.3~r')(v));
+  };
+  const usdTick = (v) => {
+    if (v === 0) return '$0';
+    if (v >= 1) return '$' + fmt(',.0f')(v);
+    return '$' + fmt(',.' + Math.max(1, -Math.floor(Math.log10(v))) + '~f')(v);
+  };
+  const pct = (v, d = 1) => (v == null || !isFinite(v)) ? 'n/a' : (v > 0 ? '+' : '') + fmt(',.' + d + 'f')(v) + '%';
+  const num2 = (v) => (v == null || !isFinite(v)) ? 'n/a' : fmt(',.2f')(v);
+
+  const state = {range: '4y', scale: 'linear', rp: null, recon: null, cm: null, bg: null, cmError: null, bgError: null};
+  const query = new URLSearchParams(location.search);
+  if (RANGES.includes(query.get('rentang'))) state.range = query.get('rentang');
+  if (SCALES.includes(query.get('skala'))) state.scale = query.get('skala');
+  const forceSnapshot = query.get('sumber') === 'salinan';
+
+  // ---------- Data ----------
+
+  async function fetchJson(url, ms = 20000) {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), ms);
+    try {
+      const res = await fetch(url, {signal: ctl.signal});
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return await res.json();
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function loadCoinMetrics() {
+    if (!forceSnapshot) {
+      try {
+        const rows = [];
+        let url = CM_URL;
+        for (let page = 0; url && page < 10; page++) {
+          const body = await fetchJson(url);
+          (body.data || []).forEach((r) => {
+            if (r.PriceUSD != null && r.CapMVRVCur != null) {
+              rows.push({date: String(r.time).slice(0, 10), price_usd: Number(r.PriceUSD), mvrv: Number(r.CapMVRVCur)});
+            }
+          });
+          url = body.next_page_url || null;
+        }
+        if (rows.length) return {rows, mode: 'live', at: new Date()};
+      } catch (err) {
+        console.warn('Coin Metrics langsung gagal, memakai salinan:', err);
+      }
+    }
+    const snap = await fetchJson(SNAPSHOT_URL);
+    return {rows: snap.rows, mode: 'snapshot', at: new Date(snap.fetched_at)};
+  }
+
+  // BGeometrics gratis dibatasi 10 permintaan per jam per IP, jadi jawabannya disimpan 12 jam di browser.
+  // Datanya memang telat 7 hari, jadi cache ini tidak membuat angkanya lebih basi secara berarti.
+  const BG_CACHE_KEY = 'btc-realized-price:bgeometrics:v1';
+  const BG_CACHE_MS = 12 * 3600 * 1000;
+  function readBgCache(anyAge) {
+    try {
+      const c = JSON.parse(localStorage.getItem(BG_CACHE_KEY));
+      if (c && Array.isArray(c.rows) && c.rows.length && (anyAge || Date.now() - c.at < BG_CACHE_MS)) return c;
+    } catch (err) { /* cache rusak atau localStorage tidak tersedia */ }
+    return null;
+  }
+
+  async function loadBGeometrics() {
+    const fresh = readBgCache(false);
+    if (fresh) return fresh.rows;
+    try {
+      const body = await fetchJson(BG_URL);
+      if (!Array.isArray(body)) throw new Error('Format jawaban BGeometrics tidak dikenali');
+      const rows = body
+        .filter((r) => r && r.d && Number(r.realizedPrice) > 0)
+        .map((r) => ({date: String(r.d), realized_price: Number(r.realizedPrice)}))
+        .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+      try { localStorage.setItem(BG_CACHE_KEY, JSON.stringify({at: Date.now(), rows})); } catch (err) { /* abaikan */ }
+      return rows;
+    } catch (err) {
+      const stale = readBgCache(true);
+      if (stale) return stale.rows;
+      throw err;
+    }
+  }
+
+  // Realized price harian: harga / MVRV. Jarak harga = (MVRV - 1) x 100.
+  function buildRp(rows) {
+    return rows
+      .map((r) => ({date: String(r.date), price: Number(r.price_usd), mvrv: Number(r.mvrv)}))
+      .filter((r) => r.price > 0 && r.mvrv > 0)
+      .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+      .map((r) => ({date: r.date, t: parse(r.date), price: r.price, realized: r.price / r.mvrv, mvrv: r.mvrv, gap_pct: (r.mvrv - 1) * 100}));
+  }
+
+  function latest(rp) {
+    const last = rp[rp.length - 1];
+    const t = new Date(last.date + 'T00:00:00Z');
+    t.setUTCDate(t.getUTCDate() - 30);
+    const ref = t.toISOString().slice(0, 10);
+    let prev = null;
+    for (let i = rp.length - 1; i >= 0; i--) if (rp[i].date <= ref) { prev = rp[i]; break; }
+    return Object.assign({}, last, {realized_chg_30d_pct: prev ? (last.realized / prev.realized - 1) * 100 : null});
+  }
+
+  function buildRecon(rp, bg) {
+    const cm = new Map(rp.map((r) => [r.date, r.realized]));
+    return bg
+      .filter((b) => cm.has(b.date))
+      .map((b) => ({date: b.date, t: parse(b.date), coinmetrics: cm.get(b.date), bgeometrics: b.realized_price, diff_pct: (cm.get(b.date) / b.realized_price - 1) * 100}));
+  }
+
+  function fromDate(range, lastDate) {
+    if (range === '1y' || range === '4y') {
+      const t = new Date(lastDate + 'T00:00:00Z');
+      t.setUTCFullYear(t.getUTCFullYear() - (range === '1y' ? 1 : 4));
+      return t.toISOString().slice(0, 10);
+    }
+    if (range === '2015') return '2015-01-01';
+    return '0000-00-00';
+  }
+  const inRange = (rows) => {
+    if (!state.rp || !state.rp.length) return [];
+    const from = fromDate(state.range, state.rp[state.rp.length - 1].date);
+    return rows.filter((r) => r.date >= from);
+  };
+
+  // ---------- Tampilan ----------
+
+  const setText = (key, text) => document.querySelectorAll('[data-v="' + key + '"]').forEach((el) => { el.textContent = text; });
+  const legendLabel = (key, fallback) => {
+    const li = document.querySelector('[data-series="' + key + '"]');
+    return li ? li.textContent.trim() : fallback;
+  };
+  const msg = (el, text) => {
+    const p = document.createElement('p');
+    p.className = 'btc-msg';
+    p.textContent = text;
+    el.replaceChildren(p);
+  };
+
+  function chart(el, o) {
+    el.replaceChildren();
+    const rows = o.rows;
+    const W = Math.max(260, el.clientWidth || 600);
+    const H = o.height;
+    const top = 10, bottom = 26;
+    const svg = d3.select(el).append('svg')
+      .attr('width', W).attr('height', H)
+      .attr('role', 'img').attr('tabindex', 0).attr('aria-label', o.aria);
+    const back = svg.append('g');
+
+    const ok = (v) => isFinite(v) && (!o.log || v > 0);
+    const vals = [];
+    rows.forEach((r) => o.series.forEach((s) => { if (ok(r[s.key])) vals.push(r[s.key]); }));
+    if (o.ref != null && ok(o.ref)) vals.push(o.ref);
+    let [lo, hi] = d3.extent(vals);
+    let y;
+    if (o.log) {
+      y = d3.scaleLog().domain([lo, hi]).range([H - bottom, top]).nice();
+    } else {
+      if (o.yZero) lo = Math.min(0, lo);
+      else { const pad = (hi - lo) * 0.08 || Math.abs(hi) * 0.1 || 1; lo -= pad; hi += pad; }
+      y = d3.scaleLinear().domain([lo, hi]).range([H - bottom, top]).nice();
+    }
+    let ticks;
+    if (o.log) {
+      const [d0, d1] = y.domain();
+      const decades = Math.log10(d1 / d0);
+      const isPow = (v) => Math.abs(Math.log10(v) - Math.round(Math.log10(v))) < 1e-9;
+      const lead = (v) => Math.round(v / Math.pow(10, Math.floor(Math.log10(v) + 1e-9)));
+      ticks = y.ticks().filter((v) => (decades > 3 ? isPow(v) : [1, 2, 5].includes(lead(v))));
+      if (decades > 6) ticks = ticks.filter((v) => Math.round(Math.log10(v)) % 2 === 0);
+    } else {
+      ticks = y.ticks(Math.max(3, Math.floor((H - top - bottom) / 50)));
+    }
+
+    // Margin kiri dari label sumbu y terlebar, margin kanan dari label nilai ujung.
+    const yText = svg.append('g').selectAll('text').data(ticks).join('text').text(o.yFmt).attr('dy', '0.32em');
+    let lw = 0;
+    yText.each(function () { lw = Math.max(lw, this.getComputedTextLength()); });
+    const left = Math.ceil(lw) + 10;
+
+    const last = rows[rows.length - 1];
+    const ends = o.series.map((s) => ({s, v: last[s.key], y: ok(last[s.key]) ? y(last[s.key]) : NaN})).filter((e) => isFinite(e.y));
+    let showEnds = ends.length > 0;
+    for (let i = 0; i < ends.length; i++) for (let j = i + 1; j < ends.length; j++) if (Math.abs(ends[i].y - ends[j].y) < 16) showEnds = false;
+    let right = 28;
+    let endText = null;
+    if (showEnds) {
+      endText = svg.append('g').selectAll('text').data(ends).join('text').attr('class', 'btc-end').attr('dy', '0.32em').text((e) => o.endFmt(e.v));
+      let ew = 0;
+      endText.each(function () { ew = Math.max(ew, this.getComputedTextLength()); });
+      right = Math.max(right, Math.ceil(ew) + 14);
+    }
+
+    const x = d3.scaleUtc().domain(d3.extent(rows, (r) => r.t)).range([left, W - right]);
+    const iw = W - left - right;
+    yText.attr('x', left - 8).attr('y', (v) => y(v)).attr('text-anchor', 'end');
+    if (endText) endText.attr('x', W - right + 10).attr('y', (e) => e.y);
+
+    back.selectAll('line.g').data(ticks).join('line').attr('class', 'g')
+      .attr('x1', left).attr('x2', W - right).attr('y1', (v) => y(v)).attr('y2', (v) => y(v))
+      .style('stroke', 'var(--grid)').attr('stroke-width', 1).attr('shape-rendering', 'crispEdges');
+
+    if (o.bands) {
+      const [a, b] = o.bands;
+      const runs = [];
+      let s0 = null;
+      rows.forEach((r, i) => {
+        const below = r[a] < r[b];
+        if (below && s0 == null) s0 = i;
+        if (s0 != null && (!below || i === rows.length - 1)) { runs.push([rows[s0].t, rows[below ? i : i - 1].t]); s0 = null; }
+      });
+      const dayPx = Math.max(1, iw / Math.max(1, rows.length));
+      back.selectAll('rect.band').data(runs).join('rect').attr('class', 'band')
+        .attr('x', (d) => x(d[0])).attr('y', top)
+        .attr('width', (d) => Math.max(1, Math.min(W - right, x(d[1]) + dayPx) - x(d[0])))
+        .attr('height', H - bottom - top)
+        .style('fill', 'var(--band)');
+    }
+    if (o.ref != null && ok(o.ref)) {
+      const ry = y(o.ref);
+      if (ry >= top && ry <= H - bottom) {
+        back.append('line').attr('x1', left).attr('x2', W - right).attr('y1', ry).attr('y2', ry)
+          .style('stroke', 'var(--ref)').attr('stroke-width', 1).attr('shape-rendering', 'crispEdges');
+      }
+    }
+
+    const [t0, t1] = x.domain();
+    const years = (t1 - t0) / (365.25 * 864e5);
+    const maxTicks = Math.max(2, Math.floor(iw / 80));
+    let xticks, xf;
+    if (years > 2) {
+      xticks = x.ticks(d3.utcYear.every(Math.max(1, Math.ceil(years / maxTicks))));
+      xf = fYear;
+    } else {
+      const step = [1, 2, 3, 6, 12].find((m) => (years * 12) / m <= maxTicks) || 12;
+      xticks = x.ticks(d3.utcMonth.every(step));
+      xf = fMonth;
+    }
+    back.append('line').attr('x1', left).attr('x2', W - right).attr('y1', H - bottom).attr('y2', H - bottom)
+      .style('stroke', 'var(--axis)').attr('stroke-width', 1).attr('shape-rendering', 'crispEdges');
+    svg.append('g').selectAll('text').data(xticks).join('text')
+      .attr('x', (t) => x(t)).attr('y', H - bottom + 17).attr('text-anchor', 'middle').text(xf);
+
+    o.series.forEach((s) => {
+      const line = d3.line().defined((r) => ok(r[s.key])).x((r) => x(r.t)).y((r) => y(r[s.key]));
+      svg.append('path').datum(rows).attr('d', line)
+        .style('fill', 'none').style('stroke', s.color).attr('stroke-width', 2)
+        .attr('stroke-linejoin', 'round').attr('stroke-linecap', 'round');
+    });
+    ends.forEach((e) => {
+      svg.append('circle').attr('cx', x(last.t)).attr('cy', e.y).attr('r', 4)
+        .style('fill', e.s.color).style('stroke', 'var(--surface)').attr('stroke-width', 2);
+    });
+
+    // Crosshair dan tooltip, juga lewat keyboard.
+    const hover = svg.append('g').style('display', 'none');
+    const vline = hover.append('line').attr('y1', top).attr('y2', H - bottom).style('stroke', 'var(--axis)').attr('stroke-width', 1);
+    const dots = o.series.map((s) => hover.append('circle').attr('r', 4).style('fill', s.color).style('stroke', 'var(--surface)').attr('stroke-width', 2));
+    const tip = document.createElement('div');
+    tip.className = 'btc-tip';
+    tip.hidden = true;
+    el.appendChild(tip);
+    const bis = d3.bisector((r) => r.t).center;
+    let cur = rows.length - 1;
+    const show = (i) => {
+      cur = Math.max(0, Math.min(rows.length - 1, i));
+      const r = rows[cur];
+      const px = x(r.t);
+      hover.style('display', null);
+      vline.attr('x1', px).attr('x2', px);
+      o.series.forEach((s, k) => {
+        const v = r[s.key];
+        dots[k].style('display', ok(v) ? null : 'none').attr('cx', px).attr('cy', ok(v) ? y(v) : 0);
+      });
+      const head = document.createElement('div');
+      head.className = 'btc-tip-date';
+      head.textContent = fDay(r.t);
+      const items = o.tip(r).map((it) => {
+        const row = document.createElement('div');
+        row.className = 'btc-tip-row';
+        const k = document.createElement('span');
+        k.className = 'btc-tip-k';
+        if (it.color) {
+          const key = document.createElement('span');
+          key.className = 'btc-key-line';
+          key.style.background = it.color;
+          k.appendChild(key);
+        }
+        k.appendChild(document.createTextNode(it.label));
+        const v = document.createElement('strong');
+        v.textContent = it.value;
+        row.append(k, v);
+        return row;
+      });
+      tip.replaceChildren(head, ...items);
+      tip.hidden = false;
+      const tw = tip.offsetWidth;
+      let tx = px + 14;
+      if (tx + tw > W) tx = Math.max(0, px - 14 - tw);
+      tip.style.transform = 'translate(' + Math.round(tx) + 'px,' + top + 'px)';
+    };
+    const hide = () => { hover.style('display', 'none'); tip.hidden = true; };
+    svg.append('rect').attr('x', left).attr('y', top).attr('width', Math.max(1, iw)).attr('height', H - bottom - top)
+      .style('fill', 'transparent').style('pointer-events', 'all')
+      .on('pointermove', (ev) => show(bis(rows, x.invert(d3.pointer(ev)[0]))))
+      .on('pointerleave', hide);
+    svg.on('focus', () => show(cur)).on('blur', hide).on('keydown', (ev) => {
+      const step = ev.shiftKey ? 30 : 1;
+      if (ev.key === 'ArrowLeft') { show(cur - step); ev.preventDefault(); }
+      else if (ev.key === 'ArrowRight') { show(cur + step); ev.preventDefault(); }
+      else if (ev.key === 'Home') { show(0); ev.preventDefault(); }
+      else if (ev.key === 'End') { show(rows.length - 1); ev.preventDefault(); }
+      else if (ev.key === 'Escape') hide();
+    });
+  }
+
+  const els = {
+    status: document.getElementById('status'),
+    price: document.getElementById('price-chart'),
+    mvrv: document.getElementById('mvrv-chart'),
+    recon: document.getElementById('recon-chart'),
+    table: document.getElementById('table-rows'),
+    range: document.getElementById('btc-range'),
+    scale: document.getElementById('btc-scale')
+  };
+
+  function renderSummary() {
+    const l = latest(state.rp);
+    const below = l.price < l.realized;
+    setText('date', fDay(l.t));
+    setText('price', usd(l.price));
+    setText('realized', usd(l.realized));
+    setText('pos', below ? 'di bawah' : 'di atas');
+    setText('pnl', below ? 'rugi' : 'untung');
+    setText('mvrv', num2(l.mvrv));
+    setText('gap', pct(l.gap_pct));
+    setText('rchg', pct(l.realized_chg_30d_pct));
+  }
+
+  function renderStatus() {
+    const parts = [];
+    if (state.cm) {
+      parts.push(state.cm.mode === 'live'
+        ? 'Sumber: Coin Metrics, diambil langsung ' + fLocalTime(state.cm.at) + '.'
+        : 'Sumber: salinan data Coin Metrics per ' + fLocalTime(state.cm.at) + (forceSnapshot ? ', dipilih lewat URL.' : ', karena API langsung tidak bisa dihubungi.'));
+    } else if (state.cmError) {
+      parts.push('Data Coin Metrics gagal dimuat. Coba muat ulang halaman.');
+    }
+    if (state.bgError) parts.push('Data BGeometrics tidak bisa diambil (versi gratisnya dibatasi 10 permintaan per jam), jadi bagian cek silang kosong. Coba lagi nanti.');
+    els.status.textContent = parts.join(' ');
+  }
+
+  function renderCharts() {
+    if (!state.rp) return;
+    const rows = inRange(state.rp);
+    const log = state.scale === 'log';
+    const span = rows.length ? ' dari ' + fDay(rows[0].t) + ' sampai ' + fDay(rows[rows.length - 1].t) : '';
+    if (rows.length < 2) {
+      msg(els.price, 'Tidak ada data di rentang ini.');
+      msg(els.mvrv, 'Tidak ada data di rentang ini.');
+    } else {
+      const lp = legendLabel('price', 'Harga BTC');
+      const lr = legendLabel('realized', 'Realized price');
+      chart(els.price, {
+        rows, height: 320, log, yZero: !log, bands: ['price', 'realized'],
+        series: [{key: 'price', color: S1}, {key: 'realized', color: S2}],
+        yFmt: usdTick, endFmt: usd,
+        aria: 'Grafik garis ' + lp + ' dan ' + lr + span,
+        tip: (r) => [
+          {label: lp, value: usd(r.price), color: S1},
+          {label: lr, value: usd(r.realized), color: S2},
+          {label: 'MVRV', value: num2(r.mvrv)}
+        ]
+      });
+      const lm = legendLabel('mvrv', 'MVRV');
+      chart(els.mvrv, {
+        rows, height: 200, log, yZero: false, ref: 1,
+        series: [{key: 'mvrv', color: S1}],
+        yFmt: (v) => fmt(',.2~f')(v), endFmt: num2,
+        aria: 'Grafik garis ' + lm + span + ', dengan garis acuan di 1',
+        tip: (r) => [
+          {label: lm, value: num2(r.mvrv), color: S1},
+          {label: 'Jarak harga', value: pct(r.gap_pct)}
+        ]
+      });
+    }
+    renderRecon();
+  }
+
+  function renderRecon() {
+    if (state.bgError) {
+      msg(els.recon, 'Data BGeometrics tidak bisa diambil saat ini.');
+      ['rmean', 'rmax', 'rn', 'bgspan'].forEach((k) => setText(k, 'n/a'));
+      return;
+    }
+    if (!state.recon || !state.bg) return;
+    if (state.bg.length) setText('bgspan', 'dari ' + fDay(parse(state.bg[0].date)) + ' sampai ' + fDay(parse(state.bg[state.bg.length - 1].date)));
+    const rows = inRange(state.recon);
+    const abs = rows.map((r) => Math.abs(r.diff_pct));
+    setText('rn', fmt(',.0f')(abs.length));
+    setText('rmean', abs.length ? pct(d3.mean(abs), 2).replace('+', '') : 'n/a');
+    setText('rmax', abs.length ? pct(d3.max(abs), 2).replace('+', '') : 'n/a');
+    if (rows.length < 2) { msg(els.recon, 'Rentang ini tidak beririsan dengan data gratis BGeometrics.'); return; }
+    const ld = legendLabel('diff_pct', 'Selisih');
+    chart(els.recon, {
+      rows, height: 180, log: false, yZero: false, ref: 0,
+      series: [{key: 'diff_pct', color: S1}],
+      yFmt: (v) => fmt(',.2~f')(v) + '%', endFmt: (v) => pct(v, 2),
+      aria: 'Grafik garis ' + ld + ' dari ' + fDay(rows[0].t) + ' sampai ' + fDay(rows[rows.length - 1].t),
+      tip: (r) => [
+        {label: 'Coin Metrics', value: usd(r.coinmetrics)},
+        {label: 'BGeometrics', value: usd(r.bgeometrics)},
+        {label: 'Selisih', value: pct(r.diff_pct, 2), color: S1}
+      ]
+    });
+  }
+
+  function renderTable() {
+    const rows = state.rp.slice(-30).reverse();
+    els.table.replaceChildren(...rows.map((r) => {
+      const tr = document.createElement('tr');
+      [fDay(r.t), usd(r.price), usd(r.realized), num2(r.mvrv), pct(r.gap_pct)].forEach((v) => {
+        const td = document.createElement('td');
+        td.textContent = v;
+        tr.appendChild(td);
+      });
+      return tr;
+    }));
+  }
+
+  // ---------- Kontrol ----------
+
+  els.range.value = state.range;
+  els.scale.value = state.scale;
+  const onFilter = () => {
+    state.range = els.range.value;
+    state.scale = els.scale.value;
+    const q = new URLSearchParams(location.search);
+    q.set('rentang', state.range);
+    q.set('skala', state.scale);
+    history.replaceState(null, '', '?' + q.toString() + location.hash);
+    renderCharts();
+  };
+  els.range.addEventListener('change', onFilter);
+  els.scale.addEventListener('change', onFilter);
+
+  let lastWidth = 0;
+  let frame = 0;
+  new ResizeObserver(() => {
+    const w = els.price.clientWidth;
+    if (Math.abs(w - lastWidth) < 2) return;
+    lastWidth = w;
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(renderCharts);
+  }).observe(els.price);
+
+  // ---------- Muat ----------
+
+  const cmTask = loadCoinMetrics().then((cm) => {
+    state.cm = cm;
+    state.rp = buildRp(cm.rows);
+    if (!state.rp.length) throw new Error('Data Coin Metrics kosong');
+    renderSummary();
+    renderTable();
+    renderCharts();
+    renderStatus();
+  }).catch((err) => {
+    console.error(err);
+    state.cmError = err;
+    [els.price, els.mvrv, els.recon].forEach((el) => msg(el, 'Data gagal dimuat. Coba muat ulang halaman.'));
+    renderStatus();
+  });
+
+  const bgTask = loadBGeometrics().catch((err) => {
+    console.warn('BGeometrics gagal:', err);
+    state.bgError = err;
+    return null;
+  });
+
+  Promise.all([cmTask, bgTask]).then(([, bg]) => {
+    if (bg && state.rp) {
+      state.bg = bg;
+      state.recon = buildRecon(state.rp, bg);
+    }
+    if (state.rp) renderRecon();
+    renderStatus();
+    document.documentElement.setAttribute('data-ready', state.rp ? 'ok' : 'error');
+  });
+})();

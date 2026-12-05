@@ -1,0 +1,14 @@
+#!/bin/sh
+# Penjaga: tolak commit yang memuat identitas klien atau rahasia, memakai pemeriksa di ~/otak.
+CEK="$HOME/otak/alat/cek_rahasia.py"
+if [ ! -f "$CEK" ]; then
+  echo "Penjaga: $CEK tidak ditemukan. Pasang otak dulu, commit ditolak."
+  exit 1
+fi
+for PY in python3 python py; do
+  if command -v "$PY" >/dev/null 2>&1 && "$PY" -c "import sys" >/dev/null 2>&1; then
+    exec "$PY" -X utf8 "$CEK" --staged
+  fi
+done
+echo "Penjaga: Python tidak ditemukan, commit ditolak."
+exit 1
