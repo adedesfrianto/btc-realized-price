@@ -62,7 +62,8 @@
     }
   }
 
-  async function loadCoinMetrics() {
+  async function loadCoinMetrics(liveOnly = false) {
+    if (liveOnly && forceSnapshot) return null;
     if (!forceSnapshot) {
       try {
         const rows = [];
@@ -78,9 +79,11 @@
         }
         if (rows.length) return {rows, mode: 'live', at: new Date()};
       } catch (err) {
+        if (liveOnly) throw err;
         console.warn('Coin Metrics langsung gagal, memakai salinan:', err);
       }
     }
+    if (liveOnly) return null;
     const snap = await fetchJson(SNAPSHOT_URL);
     return {rows: snap.rows, mode: 'snapshot', at: new Date(snap.fetched_at)};
   }
@@ -376,7 +379,7 @@
     const parts = [];
     if (state.cm) {
       parts.push(state.cm.mode === 'live'
-        ? 'Sumber: Coin Metrics, diambil langsung ' + fLocalTime(state.cm.at) + '.'
+        ? 'Sumber: Coin Metrics, diambil langsung ' + fLocalTime(state.cm.at) + ', diperbarui otomatis tiap 15 menit selama tab terbuka.'
         : 'Sumber: salinan data Coin Metrics per ' + fLocalTime(state.cm.at) + (forceSnapshot ? ', dipilih lewat URL.' : ', karena API langsung tidak bisa dihubungi.'));
     } else if (state.cmError) {
       parts.push('Data Coin Metrics gagal dimuat. Coba muat ulang halaman.');
@@ -520,5 +523,40 @@
     if (state.rp) renderRecon();
     renderStatus();
     document.documentElement.setAttribute('data-ready', state.rp ? 'ok' : 'error');
+  });
+
+  // ---------- Auto refresh ----------
+  // Hanya Coin Metrics yang diambil ulang. BGeometrics dibatasi 10 permintaan per jam dan
+  // sudah di-cache, jadi cukup dihitung ulang terhadap realized price yang baru.
+  // Kalau pengambilan ulang gagal, data yang sedang tampil dibiarkan, tidak diganti salinan.
+
+  const REFRESH_MS = 15 * 60 * 1000;
+  let refreshing = false;
+
+  async function refresh() {
+    if (refreshing || !state.rp || forceSnapshot) return;
+    refreshing = true;
+    try {
+      const cm = await loadCoinMetrics(true);
+      if (!cm) return;
+      const rp = buildRp(cm.rows);
+      if (!rp.length) return;
+      state.cm = cm;
+      state.rp = rp;
+      if (state.bg) state.recon = buildRecon(rp, state.bg);
+      renderSummary();
+      renderTable();
+      renderCharts();
+      renderStatus();
+    } catch (err) {
+      console.warn('Auto refresh gagal, data lama dipertahankan:', err);
+    } finally {
+      refreshing = false;
+    }
+  }
+
+  setInterval(() => { if (!document.hidden) refresh(); }, REFRESH_MS);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && state.cm && Date.now() - state.cm.at > REFRESH_MS) refresh();
   });
 })();
