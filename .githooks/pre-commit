@@ -1,13 +1,20 @@
 #!/bin/sh
 # Penjaga: tolak commit yang memuat identitas klien atau rahasia, memakai pemeriksa di ~/otak.
+# cek_rahasia.py --staged hanya membaca index repo otak, jadi di sini daftar berkas staged
+# repo ini dikirim sebagai argumen.
 CEK="$HOME/otak/alat/cek_rahasia.py"
 if [ ! -f "$CEK" ]; then
   echo "Penjaga: $CEK tidak ditemukan. Pasang otak dulu, commit ditolak."
   exit 1
 fi
+cd "$(git rev-parse --show-toplevel)" || exit 1
+if [ -z "$(git diff --cached --name-only --diff-filter=ACMR)" ]; then
+  exit 0
+fi
 for PY in python3 python py; do
   if command -v "$PY" >/dev/null 2>&1 && "$PY" -c "import sys" >/dev/null 2>&1; then
-    exec "$PY" -X utf8 "$CEK" --staged
+    git diff --cached --name-only -z --diff-filter=ACMR | xargs -0 "$PY" -X utf8 "$CEK"
+    exit $?
   fi
 done
 echo "Penjaga: Python tidak ditemukan, commit ditolak."
