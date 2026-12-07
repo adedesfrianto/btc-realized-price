@@ -506,6 +506,21 @@
       else if (ev.key === 'Home') { show(0); ev.preventDefault(); }
       else if (ev.key === 'End') { show(rows.length - 1); ev.preventDefault(); }
       else if (ev.key === 'Escape') hide();
+      else if ((ev.key === '+' || ev.key === '=') && o.onZoom && rows.length > 14) {
+        // Perbesar ke separuh rentang di sekitar titik yang sedang dipilih.
+        const half = Math.max(7, Math.floor(rows.length / 4));
+        const a = Math.max(0, cur - half);
+        const b = Math.min(rows.length - 1, cur + half);
+        ev.preventDefault();
+        o.onZoom(rows[a].t, rows[b].t);
+        const again = el.querySelector('svg');
+        if (again) again.focus();
+      } else if (ev.key === '-' && o.onReset) {
+        ev.preventDefault();
+        o.onReset();
+        const again = el.querySelector('svg');
+        if (again) again.focus();
+      }
     });
   }
 
@@ -641,7 +656,7 @@
       const lp = legendLabel('price', 'Harga BTC');
       const lr = legendLabel('realized', 'Realized price');
       chart(els.price, {
-        rows, height: 320, log, yZero: !log && longView, bands: ['price', 'realized'], halvings: halv, onZoom,
+        rows, height: 320, log, yZero: !log && longView, bands: ['price', 'realized'], halvings: halv, onZoom, onReset,
         series: [{key: 'price', color: S1}, {key: 'realized', color: S2}],
         yFmt: usdTick, endFmt: usd,
         aria: 'Grafik garis ' + lp + ' dan ' + lr + span,
@@ -653,7 +668,7 @@
       });
       const lm = legendLabel('mvrv', 'MVRV');
       chart(els.mvrv, {
-        rows, height: 200, log, yZero: false, ref: 1, halvings: halv, onZoom, yCap: 10,
+        rows, height: 200, log, yZero: false, ref: 1, halvings: halv, onZoom, onReset, yCap: 10,
         series: [{key: 'mvrv', color: S1}],
         yFmt: (v) => fmt(',.2~f')(v), endFmt: num2,
         aria: 'Grafik garis ' + lm + span + ', dengan garis acuan di 1',
@@ -669,7 +684,7 @@
     } else {
       const lz = legendLabel('z', 'MVRV Z-Score');
       chart(els.z, {
-        rows: zrows, height: 200, log: false, yZero: false, ref: 0, halvings: halv, onZoom,
+        rows: zrows, height: 200, log: false, yZero: false, ref: 0, halvings: halv, onZoom, onReset,
         series: [{key: 'z', color: S1}],
         yFmt: (v) => fmt(',.1~f')(v), endFmt: num2,
         aria: 'Grafik garis ' + lz + ' dari ' + fDay(zrows[0].t) + ' sampai ' + fDay(zrows[zrows.length - 1].t) + ', dengan garis acuan di 0',
@@ -702,7 +717,7 @@
     const ld = legendLabel('diff_pct', 'Selisih');
     if (btn) btn.disabled = false;
     chart(els.recon, {
-      rows, height: 180, log: false, yZero: false, ref: 0, onZoom,
+      rows, height: 180, log: false, yZero: false, ref: 0, onZoom, onReset,
       series: [{key: 'diff_pct', color: S1}],
       yFmt: (v) => fmt(',.2~f')(v) + '%', endFmt: (v) => pct(v, 2),
       aria: 'Grafik garis ' + ld + ' dari ' + fDay(rows[0].t) + ' sampai ' + fDay(rows[rows.length - 1].t),
@@ -750,6 +765,11 @@
     syncControls();
     renderCharts();
   };
+  function onReset() {
+    if (!state.zoom) return;
+    state.zoom = null;
+    onFilter();
+  }
   function onZoom(a, b) {
     const from = a.toISOString().slice(0, 10);
     const to = b.toISOString().slice(0, 10);
