@@ -12,7 +12,7 @@ Isi halaman:
 - Realized cap (market cap / MVRV) dan grafik MVRV Z-Score, dengan simpangan baku market cap yang dihitung bertahap supaya tidak memakai data masa depan.
 - Cek silang ke BGeometrics: rata-rata dan maksimum selisih dalam rentang yang dipilih.
 - Rentang 1, 3, dan 6 bulan, 1 dan 4 tahun, sejak 2015, atau semua, plus skala linear atau log. Pilihan ikut tersimpan di URL, contohnya `?rentang=all&skala=log&halving=0`.
-- Zoom dengan menyeret mendatar di grafik mana pun (semua grafik ikut), dan tombol Atur ulang tampilan.
+- Zoom dengan menyeret mendatar di grafik mana pun (semua grafik ikut), dan tombol Atur ulang tampilan. Zoom ikut tersimpan di URL, contohnya `?dari=2020-01-01&sampai=2020-12-31`, jadi bisa dibagikan.
 - Unduh PNG tiap grafik (dengan judul, legenda, dan sumber) dan unduh CSV seluruh riwayat, termasuk market cap, realized cap, dan Z-Score.
 - Tabel 30 hari terakhir, tabel peristiwa (halving dan periode harga di bawah realized price, masing-masing bisa dibuka di grafik), tanya jawab, dan cara baca.
 - Data Coin Metrics diambil ulang otomatis tiap 15 menit selama tab terlihat.

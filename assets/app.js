@@ -54,6 +54,10 @@
   if (SCALES.includes(query.get('skala'))) state.scale = query.get('skala');
   state.halving = query.get('halving') !== '0';
   state.zoom = null;
+  const isoDate = /^\d{4}-\d{2}-\d{2}$/;
+  if (isoDate.test(query.get('dari') || '') && isoDate.test(query.get('sampai') || '') && query.get('dari') < query.get('sampai')) {
+    state.zoom = {from: query.get('dari'), to: query.get('sampai')};
+  }
   const forceSnapshot = query.get('sumber') === 'salinan';
 
   // ---------- Data ----------
@@ -740,6 +744,8 @@
     q.set('rentang', state.range);
     q.set('skala', state.scale);
     q.set('halving', state.halving ? '1' : '0');
+    if (state.zoom) { q.set('dari', state.zoom.from); q.set('sampai', state.zoom.to); }
+    else { q.delete('dari'); q.delete('sampai'); }
     history.replaceState(null, '', '?' + q.toString() + location.hash);
     syncControls();
     renderCharts();
