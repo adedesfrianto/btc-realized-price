@@ -1,0 +1,9 @@
+<!DOCTYPE html><body><pre id="o">pending</pre><iframe id="f" src="../index.html?sumber=salinan" width="390" height="900"></iframe>
+<script>
+// Lebar dokumen di 390px tidak boleh melebihi viewport, juga setelah semua bagian yang dilipat dibuka.
+const f=document.getElementById('f'),o=document.getElementById('o');
+f.onload=()=>setTimeout(()=>{const d=f.contentWindow.document;const res=[];const cw=d.documentElement.clientWidth;let bad=0;
+const cek=(label)=>{const sw=d.documentElement.scrollWidth;if(sw>cw)bad++;res.push(label+' scrollWidth '+sw+' clientWidth '+cw);};
+cek('awal');d.querySelectorAll('details').forEach(x=>{x.open=true;});cek('semua details terbuka');
+o.textContent='DONE\n'+res.join('\n')+'\nerrors '+bad;},3500);
+</script>

@@ -1,0 +1,14 @@
+<!DOCTYPE html><body><pre id="o">pending</pre><iframe id="f" src="../index.html?sumber=salinan&dari=2020-01-01&sampai=2020-12-31" width="1100" height="900"></iframe>
+<script>
+const f=document.getElementById('f'),o=document.getElementById('o');
+let ran=false;f.onload=()=>{if(ran)return;ran=true;setTimeout(async()=>{const w=f.contentWindow,d=w.document,out=[];const errs=[];w.addEventListener('error',e=>errs.push(e.message));
+const xl=()=>[...d.querySelectorAll('#price-chart svg text')].map(t=>t.textContent).filter(s=>/[A-Za-z]/.test(s)&&!/^\$/.test(s)).join('|');
+out.push('awal: '+d.getElementById('btc-zoom').textContent+' reset disabled '+d.getElementById('btc-reset').disabled+' x '+xl());
+d.querySelector('#btc-scale button[data-val="log"]').click();await new Promise(r=>setTimeout(r,100));
+out.push('url setelah ganti skala: '+w.location.search);
+d.getElementById('btc-reset').click();await new Promise(r=>setTimeout(r,100));
+out.push('url setelah reset: '+w.location.search+' zoom '+JSON.stringify(d.getElementById('btc-zoom').textContent));
+w.location.search='?sumber=salinan&dari=xx&sampai=2020-12-31';
+setTimeout(()=>{const d2=f.contentWindow.document;out.push('param rusak: zoom '+JSON.stringify(d2.getElementById('btc-zoom').textContent)+' pressed '+[...d2.querySelectorAll('#btc-range button')].filter(b=>b.getAttribute('aria-pressed')==='true').map(b=>b.dataset.val));out.push('errors '+errs.length);o.textContent='DONE\n'+out.join('\n');},3000);
+},3500);};
+</script>

@@ -53,6 +53,10 @@ python scripts/fetch_data.py
 
 Skrip ini hanya memakai pustaka standar Python. Salinan cukup diperbarui sesekali, karena dipakai hanya kalau API langsung gagal.
 
+## Uji
+
+`sh uji/jalankan.sh` menjalankan enam halaman uji di Edge headless dengan salinan data: interaksi (rentang, skala, seret untuk zoom, atur ulang, tombol Lihat), unduh (3 PNG dan CSV), keyboard (zoom dengan + dan -), zoom di URL, navigasi bagian, dan lebar di layar 390px. Satu halaman gagal kalau tidak selesai atau mencatat error JS. Angka yang dicetak tetap perlu dibaca, karena uji ini memastikan alurnya jalan, bukan kebenaran setiap nilai. Halaman masih memanggil BGeometrics yang dibatasi 10 permintaan per jam per IP, jadi uji berulang bisa membuat bagian cek silang kosong sementara.
+
 ## Deploy
 
 Situs ini statis tanpa build, jadi bisa di-host di mana saja.

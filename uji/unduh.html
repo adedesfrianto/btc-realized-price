@@ -1,0 +1,15 @@
+<!DOCTYPE html><body><pre id="o">pending</pre><iframe id="f" src="../index.html?sumber=salinan" width="1000" height="900"></iframe>
+<script>
+const f=document.getElementById('f'),o=document.getElementById('o');
+f.onload=()=>setTimeout(async()=>{
+ const w=f.contentWindow,jobs=[];const errs=[];w.addEventListener('error',e=>errs.push(e.message));
+ w.HTMLAnchorElement.prototype.click=function(){const n=this.download,h=this.href;
+  jobs.push((async()=>{const b=await (await fetch(h)).blob();const u=new Uint8Array(await b.slice(0,4).arrayBuffer());
+   let extra='';if(n.endsWith('.csv')){const t=(await b.text()).trim().split('\n');extra=' lines='+t.length+' head='+t[0]+' | last='+t[t.length-1]+' | baris z kosong='+t.filter(l=>l.endsWith(',')).length;}
+   return n+' size='+b.size+' sig='+Array.from(u).join(',')+extra;})());};
+ w.document.querySelectorAll('[data-png]').forEach(b=>b.click());
+ w.document.querySelector('[data-csv]').click();
+ await new Promise(r=>setTimeout(r,800));
+ o.textContent='DONE\n'+(await Promise.all(jobs)).join('\n')+'\nerrors='+errs.length;
+},4000);
+</script>

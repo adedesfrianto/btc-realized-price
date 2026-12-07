@@ -1,0 +1,44 @@
+<!DOCTYPE html><body><pre id="o">pending</pre><iframe id="f" src="../index.html?sumber=salinan" width="1100" height="900"></iframe>
+<script>
+const f=document.getElementById('f'),o=document.getElementById('o');
+const out=[];const log=(...a)=>out.push(a.join(' '));
+f.onload=()=>setTimeout(async()=>{
+ try{
+ const w=f.contentWindow,d=w.document;
+ const errs=[];w.addEventListener('error',e=>errs.push(e.message));
+ const txt=k=>d.querySelector('[data-v="'+k+'"]')?.textContent;
+ ['s-last','s-lastdate','s-c1','s-c1p','s-c7','s-c30','s-q4','s-qall','s-ath','s-athgap','s-athdate','s-yrange','s-since','s-n'].forEach(k=>log(k,'=',txt(k)));
+ log('halving rows',d.querySelectorAll('#halving-rows tr').length,'|',d.querySelector('#halving-rows tr')?.textContent);
+ log('below rows',d.querySelectorAll('#below-rows tr').length);
+ d.querySelectorAll('#below-rows tr').forEach(tr=>log('  ',[...tr.cells].slice(0,5).map(c=>c.textContent).join(' / ')));
+ const pressed=()=>[...d.querySelectorAll('#btc-range button')].filter(b=>b.getAttribute('aria-pressed')==='true').map(b=>b.dataset.val).join(',');
+ const xlab=()=>[...d.querySelectorAll('#price-chart svg text')].map(t=>t.textContent).filter(s=>/[A-Za-z]/.test(s)&&!/^\$/.test(s)).slice(0,8).join('|');
+ log('pressed awal',pressed(),'reset disabled',d.getElementById('btc-reset').disabled);
+ d.querySelector('#btc-range button[data-val="1m"]').click();
+ await new Promise(r=>setTimeout(r,200));
+ log('1m pressed',pressed(),'url',w.location.search,'xlabels',xlab());
+ d.querySelector('#btc-range button[data-val="3m"]').click();await new Promise(r=>setTimeout(r,100));
+ log('3m xlabels',xlab());
+ d.querySelector('#btc-scale button[data-val="log"]').click();await new Promise(r=>setTimeout(r,100));
+ log('scale url',w.location.search);
+ d.querySelector('#btc-scale button[data-val="linear"]').click();
+ d.querySelector('#btc-range button[data-val="all"]').click();await new Promise(r=>setTimeout(r,100));
+ // drag zoom on price chart
+ const rect=[...d.querySelectorAll('#price-chart svg rect')].pop();
+ const bb=rect.getBoundingClientRect();
+ const ev=(type,x)=>rect.dispatchEvent(new w.PointerEvent(type,{bubbles:true,clientX:x,clientY:bb.top+50,button:0,pointerId:1,isPrimary:true}));
+ try{ev('pointerdown',bb.left+bb.width*0.5);}catch(e){log('pd err',e.message)}
+ ev('pointermove',bb.left+bb.width*0.6);ev('pointerup',bb.left+bb.width*0.6);
+ await new Promise(r=>setTimeout(r,200));
+ log('setelah seret zoom:',d.getElementById('btc-zoom').textContent,'reset disabled',d.getElementById('btc-reset').disabled,'pressed',pressed(),'xlabels',xlab());
+ d.getElementById('btc-reset').click();await new Promise(r=>setTimeout(r,100));
+ log('setelah reset:',JSON.stringify(d.getElementById('btc-zoom').textContent),'pressed',pressed());
+ d.querySelector('#below-rows [data-zoom-from]').click();await new Promise(r=>setTimeout(r,200));
+ log('tombol Lihat:',d.getElementById('btc-zoom').textContent);
+ d.querySelector('#halving-rows [data-zoom-from]').click();await new Promise(r=>setTimeout(r,200));
+ log('Lihat halving:',d.getElementById('btc-zoom').textContent,'halving label',[...d.querySelectorAll('#price-chart svg text')].map(t=>t.textContent).filter(s=>s.startsWith('Halving')).join(','));
+ log('errors',errs.length,errs.join(';'));
+ }catch(e){log('TEST ERROR',e.message,e.stack)}
+ o.textContent='DONE\n'+out.join('\n');
+},4000);
+</script>

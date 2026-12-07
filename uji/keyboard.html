@@ -1,0 +1,13 @@
+<!DOCTYPE html><body><pre id="o">pending</pre><iframe id="f" src="../index.html?sumber=salinan&rentang=all" width="1100" height="900"></iframe>
+<script>
+const f=document.getElementById('f'),o=document.getElementById('o');let ran=false;
+f.onload=()=>{if(ran)return;ran=true;setTimeout(()=>{const w=f.contentWindow,d=w.document,out=[];const errs=[];w.addEventListener('error',e=>errs.push(e.message));
+const key=(sel,k)=>d.querySelector(sel+' svg').dispatchEvent(new w.KeyboardEvent('keydown',{key:k,bubbles:true}));
+const z=()=>d.getElementById('btc-zoom').textContent;
+d.querySelector('#mvrv-chart svg').focus();
+key('#mvrv-chart','Home');for(let i=0;i<10;i++)key('#mvrv-chart','ArrowRight');
+key('#mvrv-chart','+');out.push('+ pertama: '+z()+' fokus di mvrv: '+(d.activeElement&&d.activeElement.closest('#mvrv-chart')!=null));
+key('#mvrv-chart','+');out.push('+ kedua: '+z()+' tip: '+(d.querySelector('#mvrv-chart .btc-tip-date')||{}).textContent);
+key('#mvrv-chart','-');out.push('- : '+JSON.stringify(z())+' url '+w.location.search);
+out.push('errors '+errs.length+' '+errs.join(';'));o.textContent='DONE\n'+out.join('\n');},3500);};
+</script>
