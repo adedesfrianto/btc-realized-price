@@ -54,6 +54,7 @@
   if (SCALES.includes(query.get('skala'))) state.scale = query.get('skala');
   state.halving = query.get('halving') !== '0';
   state.zoom = null;
+  let cursorDate = null;
   const isoDate = /^\d{4}-\d{2}-\d{2}$/;
   if (isoDate.test(query.get('dari') || '') && isoDate.test(query.get('sampai') || '') && query.get('dari') < query.get('sampai')) {
     state.zoom = {from: query.get('dari'), to: query.get('sampai')};
@@ -428,9 +429,15 @@
     el.appendChild(tip);
     const bis = d3.bisector((r) => r.t).center;
     let cur = rows.length - 1;
+    // Titik terpilih dipertahankan antar render (zoom, ganti rentang) selama tanggalnya masih di rentang.
+    if (cursorDate) {
+      const ct = parse(cursorDate);
+      if (ct >= rows[0].t && ct <= rows[rows.length - 1].t) cur = bis(rows, ct);
+    }
     const show = (i) => {
       cur = Math.max(0, Math.min(rows.length - 1, i));
       const r = rows[cur];
+      cursorDate = r.date;
       const px = x(r.t);
       hover.style('display', null);
       vline.attr('x1', px).attr('x2', px);
