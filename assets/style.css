@@ -108,3 +108,32 @@ a { color: var(--series-1); }
 .btc-faq { margin: 8px 0 0; }
 .btc-faq dt { font-weight: 600; margin-top: 10px; }
 .btc-faq dd { margin: 2px 0 0; color: var(--text-2); }
+
+.btc-field { display: flex; flex-direction: column; gap: 4px; }
+.btc-flabel { font-size: var(--fs-caption); color: var(--text-2); }
+.btc-seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--surface); }
+.btc-seg button { font: inherit; font-size: 13px; color: var(--text-2); background: transparent; border: 0; border-left: 1px solid var(--border); padding: 6px 10px; cursor: pointer; }
+.btc-seg button:first-child { border-left: 0; }
+.btc-seg button:hover { color: var(--text); }
+.btc-seg button[aria-pressed="true"] { background: var(--series-1); color: #fff; }
+.btc-seg button:focus-visible { outline: 2px solid var(--ref); outline-offset: -2px; }
+.btc-zoomctl { flex-direction: row; align-items: center; gap: 8px; }
+.btc-zoom { font-size: var(--fs-caption); color: var(--text-2); }
+.btc-btn:disabled { opacity: 0.5; cursor: default; }
+.btc-btn-sm { font-size: 12px; padding: 2px 8px; }
+.btc-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px 16px; margin: 12px 0 0; }
+.btc-stats div { border-top: 1px solid var(--grid); padding-top: 8px; min-width: 0; }
+.btc-stats dt { font-size: var(--fs-caption); color: var(--text-2); }
+.btc-stats dd { margin: 2px 0 0; display: flex; flex-direction: column; }
+.btc-stats dd b { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.btc-stats dd span { font-size: var(--fs-caption); color: var(--text-2); }
+.btc-h3 { font-size: 14px; font-weight: 600; margin: 14px 0 0; }
+.btc-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+@media (max-width: 480px) {
+  .btc-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .btc-tiles .btc-card { padding: 12px; }
+  .btc-value { font-size: 22px; }
+  .btc-value-sm { font-size: 15px; }
+  .btc-seg button { padding: 6px 7px; }
+}

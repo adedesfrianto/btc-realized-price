@@ -5,11 +5,16 @@ Halaman web statis yang membandingkan harga Bitcoin dengan **realized price** (r
 Isi halaman:
 
 - Angka terbaru: harga, realized price beserta perubahannya dalam 30 hari, MVRV, dan jarak harga ke realized price.
-- Grafik harga vs realized price, dengan arsiran pada periode harga di bawah realized price.
+- Posisi dibanding riwayat: persentil MVRV (4 tahun dan semua riwayat), perubahan harga 7 dan 30 hari, jarak dari harga tertinggi, rentang harga 1 tahun.
+- Grafik harga vs realized price, dengan arsiran pada periode harga di bawah realized price dan penanda halving yang bisa dimatikan.
+- Statistik realized price: terbaru, perubahan 1, 7, dan 30 hari beserta nilai sebelumnya, persentil, nilai tertinggi, rentang 1 tahun, dan jumlah titik data.
 - Grafik MVRV dengan garis acuan di 1.
 - Cek silang ke BGeometrics: rata-rata dan maksimum selisih dalam rentang yang dipilih.
-- Filter rentang (1 tahun, 4 tahun, sejak 2015, semua) dan skala (linear atau log). Pilihan filter ikut tersimpan di URL, contohnya `?rentang=all&skala=log`.
-- Tabel 30 hari terakhir.
+- Rentang 1, 3, dan 6 bulan, 1 dan 4 tahun, sejak 2015, atau semua, plus skala linear atau log. Pilihan ikut tersimpan di URL, contohnya `?rentang=all&skala=log&halving=0`.
+- Zoom dengan menyeret mendatar di grafik mana pun (semua grafik ikut), dan tombol Atur ulang tampilan.
+- Unduh PNG tiap grafik dan unduh CSV seluruh riwayat.
+- Tabel 30 hari terakhir, tabel peristiwa (halving dan periode harga di bawah realized price, masing-masing bisa dibuka di grafik), tanya jawab, dan cara baca.
+- Data Coin Metrics diambil ulang otomatis tiap 15 menit selama tab terlihat.
 
 Halaman ini untuk edukasi, bukan rekomendasi beli atau jual.
 

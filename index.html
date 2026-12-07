@@ -65,21 +65,30 @@
     </section>
 
     <div class="btc-filters" id="filter" role="group" aria-label="Filter grafik">
-      <label>Rentang waktu
-        <select class="btc-select" id="btc-range">
-          <option value="1y">1 tahun terakhir</option>
-          <option value="4y" selected>4 tahun terakhir</option>
-          <option value="2015">Sejak 2015</option>
-          <option value="all">Semua, sejak Juli 2010</option>
-        </select>
-      </label>
-      <label>Skala sumbu
-        <select class="btc-select" id="btc-scale">
-          <option value="linear" selected>Linear</option>
-          <option value="log">Logaritmik</option>
-        </select>
-      </label>
+      <div class="btc-field">
+        <span class="btc-flabel" id="lbl-range">Rentang waktu</span>
+        <div class="btc-seg" id="btc-range" role="group" aria-labelledby="lbl-range">
+          <button type="button" data-val="1m" aria-label="1 bulan terakhir">1 bln</button>
+          <button type="button" data-val="3m" aria-label="3 bulan terakhir">3 bln</button>
+          <button type="button" data-val="6m" aria-label="6 bulan terakhir">6 bln</button>
+          <button type="button" data-val="1y" aria-label="1 tahun terakhir">1 thn</button>
+          <button type="button" data-val="4y" aria-label="4 tahun terakhir">4 thn</button>
+          <button type="button" data-val="2015" aria-label="Sejak 2015">2015</button>
+          <button type="button" data-val="all" aria-label="Semua, sejak Juli 2010">Semua</button>
+        </div>
+      </div>
+      <div class="btc-field">
+        <span class="btc-flabel" id="lbl-scale">Skala sumbu</span>
+        <div class="btc-seg" id="btc-scale" role="group" aria-labelledby="lbl-scale">
+          <button type="button" data-val="linear">Linear</button>
+          <button type="button" data-val="log" aria-label="Logaritmik">Log</button>
+        </div>
+      </div>
       <label class="btc-check"><input type="checkbox" id="btc-halving" checked> Tandai halving</label>
+      <div class="btc-field btc-zoomctl">
+        <button type="button" class="btc-btn" id="btc-reset" disabled>Atur ulang tampilan</button>
+        <span class="btc-zoom" id="btc-zoom" aria-live="polite"></span>
+      </div>
     </div>
 
     <section class="btc-card" id="grafik-harga">
@@ -91,8 +100,24 @@
         <li id="legend-halving"><span class="btc-key-halving"></span>Halving Bitcoin</li>
       </ul>
       <div class="btc-chart btc-chart-price" id="price-chart"></div>
-      <p class="btc-note">Arahkan kursor ke grafik, atau fokus grafik lalu tekan panah kiri dan kanan, untuk membaca nilai per hari.</p>
+      <p class="btc-note">Arahkan kursor ke grafik, atau fokus grafik lalu tekan panah kiri dan kanan, untuk membaca nilai per hari. Seret mendatar di grafik mana pun untuk memperbesar rentang tanggal; tombol Atur ulang tampilan mengembalikannya.</p>
       <p class="btc-actions"><button type="button" class="btc-btn" data-png="price-chart" data-name="harga-vs-realized-price">Unduh PNG</button></p>
+    </section>
+
+    <section class="btc-card" id="statistik">
+      <h2 class="btc-h2">Statistik realized price</h2>
+      <dl class="btc-stats">
+        <div><dt>Terbaru</dt><dd><b data-v="s-last"></b><span>per <span data-v="s-lastdate"></span></span></dd></div>
+        <div><dt>Perubahan 1 hari</dt><dd><b data-v="s-c1"></b><span>sebelumnya <span data-v="s-c1p"></span></span></dd></div>
+        <div><dt>Perubahan 7 hari</dt><dd><b data-v="s-c7"></b><span>sebelumnya <span data-v="s-c7p"></span></span></dd></div>
+        <div><dt>Perubahan 30 hari</dt><dd><b data-v="s-c30"></b><span>sebelumnya <span data-v="s-c30p"></span></span></dd></div>
+        <div><dt>Persentil 4 tahun</dt><dd><b data-v="s-q4"></b><span>hari dengan realized price sama atau lebih rendah</span></dd></div>
+        <div><dt>Persentil semua riwayat</dt><dd><b data-v="s-qall"></b><span>sejak <span data-v="s-since"></span></span></dd></div>
+        <div><dt>Tertinggi</dt><dd><b data-v="s-ath"></b><span><span data-v="s-athgap"></span> dari puncak <span data-v="s-athdate"></span></span></dd></div>
+        <div><dt>Rentang 1 tahun</dt><dd><b data-v="s-yrange"></b><span>terendah sampai tertinggi</span></dd></div>
+        <div><dt>Titik data</dt><dd><b data-v="s-n"></b><span>harian, <span data-v="s-since"></span> sampai <span data-v="s-lastdate"></span></span></dd></div>
+      </dl>
+      <p class="btc-note">Frekuensi harian, tanggal UTC. Aset BTC, satuan USD, kategori valuasi on-chain. Realized price bergerak lambat, jadi perubahan hariannya biasanya kecil dan tidak cocok dibaca sebagai sinyal jangka pendek.</p>
     </section>
 
     <section class="btc-card" id="grafik-mvrv">
@@ -128,6 +153,25 @@
       <p class="btc-actions"><button type="button" class="btc-btn" data-csv>Unduh CSV, semua riwayat</button></p>
     </details>
 
+    <details class="btc-details btc-card" id="peristiwa">
+      <summary>Peristiwa: halving dan periode harga di bawah realized price</summary>
+      <h3 class="btc-h3">Halving</h3>
+      <div class="btc-table-wrap">
+        <table class="btc-table">
+          <thead><tr><th scope="col">Tanggal</th><th scope="col">Blok</th><th scope="col">Harga BTC</th><th scope="col">Realized price</th><th scope="col">MVRV</th><th scope="col"><span class="btc-sr">Aksi</span></th></tr></thead>
+          <tbody id="halving-rows"></tbody>
+        </table>
+      </div>
+      <h3 class="btc-h3">Periode harga di bawah realized price</h3>
+      <div class="btc-table-wrap">
+        <table class="btc-table">
+          <thead><tr><th scope="col">Mulai</th><th scope="col">Selesai</th><th scope="col">Hari di bawah</th><th scope="col">MVRV terendah</th><th scope="col">Tanggal terendah</th><th scope="col"><span class="btc-sr">Aksi</span></th></tr></thead>
+          <tbody id="below-rows"></tbody>
+        </table>
+      </div>
+      <p class="btc-note">Periode yang berjarak 60 hari atau kurang digabung jadi satu. Hari di bawah hanya menghitung hari dengan MVRV di bawah 1. Tombol Lihat memperbesar grafik ke sekitar peristiwa itu. Jumlah periodenya sedikit, jadi tabel ini bahan membaca sejarah, bukan pola yang pasti berulang.</p>
+    </details>
+
     <details class="btc-details btc-card" id="tanya-jawab">
       <summary>Tanya jawab</summary>
       <dl class="btc-faq">
@@ -149,7 +193,7 @@
         <li><b>MVRV</b> adalah market cap dibagi realized cap, sama dengan harga dibagi realized price.</li>
         <li>Realized price di halaman ini dihitung sebagai harga / MVRV dari Coin Metrics Community API (metrik PriceUSD dan CapMVRVCur). Metrik realized cap langsung tidak dibuka untuk akses gratis.</li>
         <li>Tiap penyedia menghitung realized cap dengan cara yang sedikit berbeda, jadi angkanya tidak persis sama dengan penyedia lain. Bagian cek silang menunjukkan besar bedanya terhadap BGeometrics.</li>
-        <li>Data diambil langsung dari API setiap halaman dibuka. Kalau API Coin Metrics tidak bisa dihubungi, halaman memakai salinan data yang tersimpan di repo, dan baris status di atas menyebutkannya.</li>
+        <li>Data diambil langsung dari API setiap halaman dibuka, lalu diambil ulang tiap 15 menit selama tab terlihat. Kalau API Coin Metrics tidak bisa dihubungi, halaman memakai salinan data yang tersimpan di repo, dan baris status di atas menyebutkannya.</li>
       </ul>
     </details>
 

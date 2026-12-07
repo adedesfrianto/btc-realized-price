@@ -9,10 +9,11 @@
   const CM_URL = 'https://community-api.coinmetrics.io/v4/timeseries/asset-metrics?assets=btc&metrics=PriceUSD,CapMVRVCur&frequency=1d&page_size=10000';
   const BG_URL = 'https://bitcoin-data.com/v1/realized-price';
   const SNAPSHOT_URL = 'data/btc_coinmetrics.json';
-  const RANGES = ['1y', '4y', '2015', 'all'];
+  const RANGES = ['1m', '3m', '6m', '1y', '4y', '2015', 'all'];
   const SCALES = ['linear', 'log'];
   // Tanggal halving Bitcoin (blok 210.000, 420.000, 630.000, 840.000).
   const HALVINGS = ['2012-11-28', '2016-07-09', '2020-05-11', '2024-04-20'];
+  const HALVING_BLOCKS = [210000, 420000, 630000, 840000];
   const S1 = 'var(--series-1)';
   const S2 = 'var(--series-2)';
 
@@ -29,6 +30,7 @@
   const fDay = tloc.utcFormat('%-d %b %Y');
   const fYear = tloc.utcFormat('%Y');
   const fMonth = tloc.utcFormat('%b %Y');
+  const fDayShort = tloc.utcFormat('%-d %b');
   const fLocalTime = tloc.format('%-d %b %Y %H.%M');
   const fmt = (spec) => loc.format(spec);
   const usd = (v) => {
@@ -49,6 +51,7 @@
   if (RANGES.includes(query.get('rentang'))) state.range = query.get('rentang');
   if (SCALES.includes(query.get('skala'))) state.scale = query.get('skala');
   state.halving = query.get('halving') !== '0';
+  state.zoom = null;
   const forceSnapshot = query.get('sumber') === 'salinan';
 
   // ---------- Data ----------
@@ -143,15 +146,20 @@
 
   // Angka tambahan: perubahan harga, jarak dari ATH, rentang 1 tahun, persentil MVRV.
   // Persentil = persen hari dengan MVRV sama atau lebih rendah dari hari terakhir.
+  // Baris terakhir pada atau sebelum tanggal tertentu (rp urut naik).
+  function rowOnOrBefore(rp, date) {
+    for (let i = rp.length - 1; i >= 0; i--) if (rp[i].date <= date) return rp[i];
+    return null;
+  }
+  const shiftDate = (date, days) => {
+    const t = new Date(date + 'T00:00:00Z');
+    t.setUTCDate(t.getUTCDate() + days);
+    return t.toISOString().slice(0, 10);
+  };
+
   function stats(rp) {
     const last = rp[rp.length - 1];
-    const back = (days) => {
-      const t = new Date(last.date + 'T00:00:00Z');
-      t.setUTCDate(t.getUTCDate() - days);
-      const ref = t.toISOString().slice(0, 10);
-      for (let i = rp.length - 1; i >= 0; i--) if (rp[i].date <= ref) return rp[i];
-      return null;
-    };
+    const back = (days) => rowOnOrBefore(rp, shiftDate(last.date, -days));
     const chg = (days) => { const p = back(days); return p ? (last.price / p.price - 1) * 100 : null; };
     const ath = rp.reduce((m, r) => (r.price > m.price ? r : m), rp[0]);
     const yr = rp.filter((r) => r.date >= fromDate('1y', last.date));
@@ -165,6 +173,45 @@
     };
   }
 
+  // Statistik realized price ala panel ringkas: terbaru, perubahan, persentil, tertinggi, rentang 1 tahun.
+  function rpStats(rp) {
+    const last = rp[rp.length - 1];
+    const ch = (days) => {
+      const p = rowOnOrBefore(rp, shiftDate(last.date, -days));
+      return p ? {prev: p.realized, pct: (last.realized / p.realized - 1) * 100} : null;
+    };
+    const ath = rp.reduce((m, r) => (r.realized > m.realized ? r : m), rp[0]);
+    const yr = rp.filter((r) => r.date >= fromDate('1y', last.date));
+    const q = (rows) => (rows.filter((r) => r.realized <= last.realized).length / rows.length) * 100;
+    return {
+      last, c1: ch(1), c7: ch(7), c30: ch(30), ath,
+      athGap: (last.realized / ath.realized - 1) * 100,
+      yLo: d3.min(yr, (r) => r.realized), yHi: d3.max(yr, (r) => r.realized),
+      q4: q(rp.filter((r) => r.date >= fromDate('4y', last.date))), qAll: q(rp),
+      since: rp[0], n: rp.length
+    };
+  }
+
+  // Periode harga di bawah realized price (MVRV < 1). Jeda 60 hari atau kurang digabung jadi satu periode.
+  function belowEpisodes(rp, gapDays = 60) {
+    const eps = [];
+    let cur = null;
+    rp.forEach((r) => {
+      if (!(r.mvrv < 1)) return;
+      if (cur && (r.t - cur.end.t) / 864e5 <= gapDays) {
+        cur.end = r;
+        cur.days++;
+        if (r.mvrv < cur.min.mvrv) cur.min = r;
+      } else {
+        cur = {start: r, end: r, days: 1, min: r};
+        eps.push(cur);
+      }
+    });
+    const lastDate = rp[rp.length - 1].date;
+    eps.forEach((e) => { e.ongoing = e.end.date === lastDate; });
+    return eps;
+  }
+
   function buildRecon(rp, bg) {
     const cm = new Map(rp.map((r) => [r.date, r.realized]));
     return bg
@@ -173,6 +220,12 @@
   }
 
   function fromDate(range, lastDate) {
+    const months = {'1m': 1, '3m': 3, '6m': 6}[range];
+    if (months) {
+      const t = new Date(lastDate + 'T00:00:00Z');
+      t.setUTCMonth(t.getUTCMonth() - months);
+      return t.toISOString().slice(0, 10);
+    }
     if (range === '1y' || range === '4y') {
       const t = new Date(lastDate + 'T00:00:00Z');
       t.setUTCFullYear(t.getUTCFullYear() - (range === '1y' ? 1 : 4));
@@ -183,6 +236,7 @@
   }
   const inRange = (rows) => {
     if (!state.rp || !state.rp.length) return [];
+    if (state.zoom) return rows.filter((r) => r.date >= state.zoom.from && r.date <= state.zoom.to);
     const from = fromDate(state.range, state.rp[state.rp.length - 1].date);
     return rows.filter((r) => r.date >= from);
   };
@@ -308,6 +362,9 @@
     if (years > 2) {
       xticks = x.ticks(d3.utcYear.every(Math.max(1, Math.ceil(years / maxTicks))));
       xf = fYear;
+    } else if (years * 12 < 3) {
+      xticks = x.ticks(Math.max(3, Math.min(maxTicks, 6)));
+      xf = fDayShort;
     } else {
       const step = [1, 2, 3, 6, 12].find((m) => (years * 12) / m <= maxTicks) || 12;
       xticks = x.ticks(d3.utcMonth.every(step));
@@ -377,10 +434,39 @@
       tip.style.transform = 'translate(' + Math.round(tx) + 'px,' + top + 'px)';
     };
     const hide = () => { hover.style('display', 'none'); tip.hidden = true; };
+    // Seret mendatar untuk memperbesar rentang tanggal (semua grafik ikut).
+    const sel = svg.append('rect').attr('y', top).attr('height', H - bottom - top)
+      .style('fill', 'var(--band)').style('stroke', 'var(--ref)').attr('stroke-width', 1).style('display', 'none');
+    const clampX = (px) => Math.max(left, Math.min(W - right, px));
+    let dragX = null;
     svg.append('rect').attr('x', left).attr('y', top).attr('width', Math.max(1, iw)).attr('height', H - bottom - top)
-      .style('fill', 'transparent').style('pointer-events', 'all')
-      .on('pointermove', (ev) => show(bis(rows, x.invert(d3.pointer(ev)[0]))))
-      .on('pointerleave', hide);
+      .style('fill', 'transparent').style('pointer-events', 'all').style('cursor', o.onZoom ? 'crosshair' : null)
+      .on('pointerdown', (ev) => {
+        if (!o.onZoom || ev.button !== 0) return;
+        dragX = clampX(d3.pointer(ev)[0]);
+        ev.currentTarget.setPointerCapture(ev.pointerId);
+        ev.preventDefault();
+      })
+      .on('pointermove', (ev) => {
+        const px = d3.pointer(ev)[0];
+        show(bis(rows, x.invert(px)));
+        if (dragX != null) {
+          const a = Math.min(dragX, clampX(px));
+          const b = Math.max(dragX, clampX(px));
+          sel.style('display', null).attr('x', a).attr('width', b - a);
+        }
+      })
+      .on('pointerup', (ev) => {
+        if (dragX == null) return;
+        const px = clampX(d3.pointer(ev)[0]);
+        const a = Math.min(dragX, px);
+        const b = Math.max(dragX, px);
+        dragX = null;
+        sel.style('display', 'none');
+        if (b - a >= 8) o.onZoom(x.invert(a), x.invert(b));
+      })
+      .on('pointercancel', () => { dragX = null; sel.style('display', 'none'); })
+      .on('pointerleave', () => { if (dragX == null) hide(); });
     svg.on('focus', () => show(cur)).on('blur', hide).on('keydown', (ev) => {
       const step = ev.shiftKey ? 30 : 1;
       if (ev.key === 'ArrowLeft') { show(cur - step); ev.preventDefault(); }
@@ -399,7 +485,11 @@
     table: document.getElementById('table-rows'),
     range: document.getElementById('btc-range'),
     scale: document.getElementById('btc-scale'),
-    halving: document.getElementById('btc-halving')
+    halving: document.getElementById('btc-halving'),
+    reset: document.getElementById('btc-reset'),
+    zoom: document.getElementById('btc-zoom'),
+    halvingRows: document.getElementById('halving-rows'),
+    belowRows: document.getElementById('below-rows')
   };
 
   function renderSummary() {
@@ -422,6 +512,67 @@
     setText('athgap', pct(st.athGap));
     setText('athinfo', usd(st.ath.price) + ' pada ' + fDay(st.ath.t));
     setText('yrange', usd(st.yLo) + ' sampai ' + usd(st.yHi));
+    renderRpStats();
+    renderEvents();
+  }
+
+  function renderRpStats() {
+    const s = rpStats(state.rp);
+    const pr = (v) => fmt(',.0f')(v) + '%';
+    setText('s-last', usd(s.last.realized));
+    setText('s-lastdate', fDay(s.last.t));
+    [['c1', s.c1], ['c7', s.c7], ['c30', s.c30]].forEach(([k, c]) => {
+      setText('s-' + k, c ? pct(c.pct, 2) : 'n/a');
+      setText('s-' + k + 'p', c ? usd(c.prev) : 'n/a');
+    });
+    setText('s-q4', pr(s.q4));
+    setText('s-qall', pr(s.qAll));
+    setText('s-ath', usd(s.ath.realized));
+    setText('s-athdate', fDay(s.ath.t));
+    setText('s-athgap', pct(s.athGap, 2));
+    setText('s-yrange', usd(s.yLo) + ' sampai ' + usd(s.yHi));
+    setText('s-since', fDay(s.since.t));
+    setText('s-n', fmt(',.0f')(s.n));
+  }
+
+  const cell = (text, tag = 'td') => {
+    const c = document.createElement(tag);
+    c.textContent = text;
+    return c;
+  };
+  const zoomButton = (from, to, label) => {
+    const td = document.createElement('td');
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btc-btn btc-btn-sm';
+    b.dataset.zoomFrom = from;
+    b.dataset.zoomTo = to;
+    b.textContent = 'Lihat';
+    b.setAttribute('aria-label', 'Lihat di grafik: ' + label);
+    td.appendChild(b);
+    return td;
+  };
+
+  function renderEvents() {
+    const rp = state.rp;
+    const lastDate = rp[rp.length - 1].date;
+    const cap = (d) => (d > lastDate ? lastDate : d);
+    els.halvingRows.replaceChildren(...HALVINGS.map((d, i) => {
+      const r = rowOnOrBefore(rp, d);
+      const tr = document.createElement('tr');
+      tr.append(cell(fDay(parse(d))), cell(fmt(',.0f')(HALVING_BLOCKS[i])),
+        cell(r ? usd(r.price) : 'n/a'), cell(r ? usd(r.realized) : 'n/a'), cell(r ? num2(r.mvrv) : 'n/a'),
+        zoomButton(shiftDate(d, -180), cap(shiftDate(d, 180)), 'halving ' + fDay(parse(d))));
+      return tr;
+    }).reverse());
+    const eps = belowEpisodes(rp);
+    els.belowRows.replaceChildren(...eps.map((e) => {
+      const tr = document.createElement('tr');
+      tr.append(cell(fDay(e.start.t)), cell(e.ongoing ? 'masih berlangsung' : fDay(e.end.t)),
+        cell(fmt(',.0f')(e.days)), cell(num2(e.min.mvrv)), cell(fDay(e.min.t)),
+        zoomButton(shiftDate(e.start.date, -90), cap(shiftDate(e.end.date, 90)), 'periode mulai ' + fDay(e.start.t)));
+      return tr;
+    }).reverse());
   }
 
   function renderStatus() {
@@ -442,6 +593,8 @@
     const rows = inRange(state.rp);
     const log = state.scale === 'log';
     const halv = state.halving ? HALVINGS.map(parse) : null;
+    // Sumbu y dari 0 hanya untuk rentang panjang; rentang pendek dan zoom mengikuti data supaya garisnya terbaca.
+    const longView = !state.zoom && ['4y', '2015', 'all'].includes(state.range);
     const hl = document.getElementById('legend-halving');
     if (hl) hl.hidden = !state.halving;
     const span = rows.length ? ' dari ' + fDay(rows[0].t) + ' sampai ' + fDay(rows[rows.length - 1].t) : '';
@@ -452,7 +605,7 @@
       const lp = legendLabel('price', 'Harga BTC');
       const lr = legendLabel('realized', 'Realized price');
       chart(els.price, {
-        rows, height: 320, log, yZero: !log, bands: ['price', 'realized'], halvings: halv,
+        rows, height: 320, log, yZero: !log && longView, bands: ['price', 'realized'], halvings: halv, onZoom,
         series: [{key: 'price', color: S1}, {key: 'realized', color: S2}],
         yFmt: usdTick, endFmt: usd,
         aria: 'Grafik garis ' + lp + ' dan ' + lr + span,
@@ -464,7 +617,7 @@
       });
       const lm = legendLabel('mvrv', 'MVRV');
       chart(els.mvrv, {
-        rows, height: 200, log, yZero: false, ref: 1, halvings: halv,
+        rows, height: 200, log, yZero: false, ref: 1, halvings: halv, onZoom,
         series: [{key: 'mvrv', color: S1}],
         yFmt: (v) => fmt(',.2~f')(v), endFmt: num2,
         aria: 'Grafik garis ' + lm + span + ', dengan garis acuan di 1',
@@ -493,7 +646,7 @@
     if (rows.length < 2) { msg(els.recon, 'Rentang ini tidak beririsan dengan data gratis BGeometrics.'); return; }
     const ld = legendLabel('diff_pct', 'Selisih');
     chart(els.recon, {
-      rows, height: 180, log: false, yZero: false, ref: 0,
+      rows, height: 180, log: false, yZero: false, ref: 0, onZoom,
       series: [{key: 'diff_pct', color: S1}],
       yFmt: (v) => fmt(',.2~f')(v) + '%', endFmt: (v) => pct(v, 2),
       aria: 'Grafik garis ' + ld + ' dari ' + fDay(rows[0].t) + ' sampai ' + fDay(rows[rows.length - 1].t),
@@ -520,23 +673,55 @@
 
   // ---------- Kontrol ----------
 
-  els.range.value = state.range;
-  els.scale.value = state.scale;
-  els.halving.checked = state.halving;
+  // Tombol rentang dan skala bergaya segmen; zoom dari seret di grafik menimpa rentang sampai diatur ulang.
+  const syncControls = () => {
+    els.range.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(!state.zoom && b.dataset.val === state.range)));
+    els.scale.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.val === state.scale)));
+    els.halving.checked = state.halving;
+    els.reset.disabled = !state.zoom;
+    els.zoom.textContent = state.zoom
+      ? 'Diperbesar: ' + fDay(parse(state.zoom.from)) + ' sampai ' + fDay(parse(state.zoom.to)) + '.'
+      : '';
+  };
   const onFilter = () => {
-    state.range = els.range.value;
-    state.scale = els.scale.value;
     const q = new URLSearchParams(location.search);
     q.set('rentang', state.range);
     q.set('skala', state.scale);
-    state.halving = els.halving.checked;
     q.set('halving', state.halving ? '1' : '0');
     history.replaceState(null, '', '?' + q.toString() + location.hash);
+    syncControls();
     renderCharts();
   };
-  els.range.addEventListener('change', onFilter);
-  els.scale.addEventListener('change', onFilter);
-  els.halving.addEventListener('change', onFilter);
+  function onZoom(a, b) {
+    const from = a.toISOString().slice(0, 10);
+    const to = b.toISOString().slice(0, 10);
+    if (!state.rp || state.rp.filter((r) => r.date >= from && r.date <= to).length < 7) return;
+    state.zoom = {from, to};
+    onFilter();
+  }
+  els.range.addEventListener('click', (ev) => {
+    const b = ev.target.closest('button[data-val]');
+    if (!b) return;
+    state.range = b.dataset.val;
+    state.zoom = null;
+    onFilter();
+  });
+  els.scale.addEventListener('click', (ev) => {
+    const b = ev.target.closest('button[data-val]');
+    if (!b) return;
+    state.scale = b.dataset.val;
+    onFilter();
+  });
+  els.halving.addEventListener('change', () => { state.halving = els.halving.checked; onFilter(); });
+  els.reset.addEventListener('click', () => { state.zoom = null; onFilter(); });
+  document.addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-zoom-from]');
+    if (!b) return;
+    state.zoom = {from: b.dataset.zoomFrom, to: b.dataset.zoomTo};
+    onFilter();
+    document.getElementById('grafik-harga').scrollIntoView({behavior: 'smooth', block: 'start'});
+  });
+  syncControls();
 
   let lastWidth = 0;
   let frame = 0;
