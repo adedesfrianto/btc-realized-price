@@ -88,7 +88,7 @@ a { color: var(--series-1); }
 .btc-tip-k { display: flex; align-items: center; gap: 6px; color: var(--text-2); }
 .btc-tip-row strong { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); }
 
-.btc-table-wrap { overflow-x: auto; margin-top: 8px; }
+.btc-table-wrap { overflow-x: auto; margin-top: 8px; position: relative; }
 .btc-table { border-collapse: collapse; width: 100%; font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
 .btc-table th, .btc-table td { padding: 6px 10px; border-bottom: 1px solid var(--grid); text-align: right; white-space: nowrap; }
 .btc-table th:first-child, .btc-table td:first-child { text-align: left; }
@@ -136,4 +136,6 @@ a { color: var(--series-1); }
   .btc-value { font-size: 22px; }
   .btc-value-sm { font-size: 15px; }
   .btc-seg button { padding: 6px 7px; }
+  .btc-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+  .btc-stats dd b { font-size: 15px; }
 }
