@@ -412,7 +412,8 @@
     });
     if (capped) {
       svg.append('text').attr('x', W - right - 4).attr('y', top + 24).attr('text-anchor', 'end')
-        .style('font-size', '11px').text('Sumbu dipotong di ' + o.yFmt(o.yCap) + '; nilai awal data lebih tinggi');
+        .style('font-size', '11px').style('paint-order', 'stroke').style('stroke', 'var(--surface)').style('stroke-width', '4px')
+        .text('Sumbu dipotong di ' + o.yFmt(o.yCap) + '; nilai awal data lebih tinggi');
     }
     ends.forEach((e) => {
       svg.append('circle').attr('cx', x(last.t)).attr('cy', e.y).attr('r', 4)
