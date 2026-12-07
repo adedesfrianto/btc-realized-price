@@ -6,7 +6,7 @@
 (() => {
   'use strict';
 
-  const CM_URL = 'https://community-api.coinmetrics.io/v4/timeseries/asset-metrics?assets=btc&metrics=PriceUSD,CapMVRVCur&frequency=1d&page_size=10000';
+  const CM_URL = 'https://community-api.coinmetrics.io/v4/timeseries/asset-metrics?assets=btc&metrics=PriceUSD,CapMVRVCur,CapMrktCurUSD&frequency=1d&page_size=10000';
   const BG_URL = 'https://bitcoin-data.com/v1/realized-price';
   const SNAPSHOT_URL = 'data/btc_coinmetrics.json';
   const RANGES = ['1m', '3m', '6m', '1y', '4y', '2015', 'all'];
@@ -44,6 +44,8 @@
     return '$' + fmt(',.' + Math.max(1, -Math.floor(Math.log10(v))) + '~f')(v);
   };
   const pct = (v, d = 1) => (v == null || !isFinite(v)) ? 'n/a' : (v > 0 ? '+' : '') + fmt(',.' + d + 'f')(v) + '%';
+  const usdBig = (v) => (v == null || !isFinite(v)) ? 'n/a'
+    : v >= 1e12 ? '$' + fmt(',.2f')(v / 1e12) + ' triliun' : '$' + fmt(',.1f')(v / 1e9) + ' miliar';
   const num2 = (v) => (v == null || !isFinite(v)) ? 'n/a' : fmt(',.2f')(v);
 
   const state = {range: '4y', scale: 'linear', rp: null, recon: null, cm: null, bg: null, cmError: null, bgError: null};
@@ -78,7 +80,7 @@
           const body = await fetchJson(url);
           (body.data || []).forEach((r) => {
             if (r.PriceUSD != null && r.CapMVRVCur != null) {
-              rows.push({date: String(r.time).slice(0, 10), price_usd: Number(r.PriceUSD), mvrv: Number(r.CapMVRVCur)});
+              rows.push({date: String(r.time).slice(0, 10), price_usd: Number(r.PriceUSD), mvrv: Number(r.CapMVRVCur), mcap_usd: r.CapMrktCurUSD == null ? null : Number(r.CapMrktCurUSD)});
             }
           });
           url = body.next_page_url || null;
@@ -126,12 +128,28 @@
   }
 
   // Realized price harian: harga / MVRV. Jarak harga = (MVRV - 1) x 100.
+  // Realized cap = market cap / MVRV. MVRV Z-Score = (market cap - realized cap) / simpangan baku market cap
+  // dari awal data sampai hari itu (bertahap, tanpa data masa depan), mulai setelah 365 hari data.
   function buildRp(rows) {
-    return rows
-      .map((r) => ({date: String(r.date), price: Number(r.price_usd), mvrv: Number(r.mvrv)}))
+    const rp = rows
+      .map((r) => ({date: String(r.date), price: Number(r.price_usd), mvrv: Number(r.mvrv), mcap: r.mcap_usd == null ? NaN : Number(r.mcap_usd)}))
       .filter((r) => r.price > 0 && r.mvrv > 0)
       .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
-      .map((r) => ({date: r.date, t: parse(r.date), price: r.price, realized: r.price / r.mvrv, mvrv: r.mvrv, gap_pct: (r.mvrv - 1) * 100}));
+      .map((r) => ({
+        date: r.date, t: parse(r.date), price: r.price, realized: r.price / r.mvrv, mvrv: r.mvrv, gap_pct: (r.mvrv - 1) * 100,
+        mcap: r.mcap > 0 ? r.mcap : null, rcap: r.mcap > 0 ? r.mcap / r.mvrv : null, z: null
+      }));
+    let n = 0, mean = 0, m2 = 0;
+    rp.forEach((r) => {
+      if (r.mcap == null) return;
+      n++;
+      const d = r.mcap - mean;
+      mean += d / n;
+      m2 += d * (r.mcap - mean);
+      const sd = n > 1 ? Math.sqrt(m2 / (n - 1)) : 0;
+      if (n >= 365 && sd > 0) r.z = (r.mcap - r.rcap) / sd;
+    });
+    return rp;
   }
 
   function latest(rp) {
@@ -271,6 +289,9 @@
     rows.forEach((r) => o.series.forEach((s) => { if (ok(r[s.key])) vals.push(r[s.key]); }));
     if (o.ref != null && ok(o.ref)) vals.push(o.ref);
     let [lo, hi] = d3.extent(vals);
+    // Batas atas opsional untuk skala linear, supaya beberapa nilai ekstrem di awal data tidak meratakan sisa grafik.
+    const capped = !o.log && o.yCap != null && hi > o.yCap;
+    if (capped) hi = o.yCap;
     let y;
     if (o.log) {
       y = d3.scaleLog().domain([lo, hi]).range([H - bottom, top]).nice();
@@ -375,12 +396,19 @@
     svg.append('g').selectAll('text').data(xticks).join('text')
       .attr('x', (t) => x(t)).attr('y', H - bottom + 17).attr('text-anchor', 'middle').text(xf);
 
+    const clipId = (el.id || 'c') + '-clip';
+    svg.append('defs').append('clipPath').attr('id', clipId)
+      .append('rect').attr('x', left).attr('y', top - 2).attr('width', Math.max(1, iw)).attr('height', H - bottom - top + 4);
     o.series.forEach((s) => {
       const line = d3.line().defined((r) => ok(r[s.key])).x((r) => x(r.t)).y((r) => y(r[s.key]));
-      svg.append('path').datum(rows).attr('d', line)
+      svg.append('path').datum(rows).attr('d', line).attr('clip-path', 'url(#' + clipId + ')')
         .style('fill', 'none').style('stroke', s.color).attr('stroke-width', 2)
         .attr('stroke-linejoin', 'round').attr('stroke-linecap', 'round');
     });
+    if (capped) {
+      svg.append('text').attr('x', W - right - 4).attr('y', top + 24).attr('text-anchor', 'end')
+        .style('font-size', '11px').text('Sumbu dipotong di ' + o.yFmt(o.yCap) + '; nilai awal data lebih tinggi');
+    }
     ends.forEach((e) => {
       svg.append('circle').attr('cx', x(last.t)).attr('cy', e.y).attr('r', 4)
         .style('fill', e.s.color).style('stroke', 'var(--surface)').attr('stroke-width', 2);
@@ -482,6 +510,7 @@
     price: document.getElementById('price-chart'),
     mvrv: document.getElementById('mvrv-chart'),
     recon: document.getElementById('recon-chart'),
+    z: document.getElementById('z-chart'),
     table: document.getElementById('table-rows'),
     range: document.getElementById('btc-range'),
     scale: document.getElementById('btc-scale'),
@@ -533,6 +562,9 @@
     setText('s-yrange', usd(s.yLo) + ' sampai ' + usd(s.yHi));
     setText('s-since', fDay(s.since.t));
     setText('s-n', fmt(',.0f')(s.n));
+    setText('s-rcap', usdBig(s.last.rcap));
+    setText('s-mcap', usdBig(s.last.mcap));
+    setText('s-z', s.last.z == null ? 'n/a' : num2(s.last.z));
   }
 
   const cell = (text, tag = 'td') => {
@@ -617,7 +649,7 @@
       });
       const lm = legendLabel('mvrv', 'MVRV');
       chart(els.mvrv, {
-        rows, height: 200, log, yZero: false, ref: 1, halvings: halv, onZoom,
+        rows, height: 200, log, yZero: false, ref: 1, halvings: halv, onZoom, yCap: 10,
         series: [{key: 'mvrv', color: S1}],
         yFmt: (v) => fmt(',.2~f')(v), endFmt: num2,
         aria: 'Grafik garis ' + lm + span + ', dengan garis acuan di 1',
@@ -627,10 +659,29 @@
         ]
       });
     }
+    const zrows = rows.filter((r) => r.z != null);
+    if (zrows.length < 2) {
+      msg(els.z, state.rp.some((r) => r.z != null) ? 'Tidak ada data Z-Score di rentang ini.' : 'Data market cap tidak tersedia, jadi Z-Score tidak bisa dihitung.');
+    } else {
+      const lz = legendLabel('z', 'MVRV Z-Score');
+      chart(els.z, {
+        rows: zrows, height: 200, log: false, yZero: false, ref: 0, halvings: halv, onZoom,
+        series: [{key: 'z', color: S1}],
+        yFmt: (v) => fmt(',.1~f')(v), endFmt: num2,
+        aria: 'Grafik garis ' + lz + ' dari ' + fDay(zrows[0].t) + ' sampai ' + fDay(zrows[zrows.length - 1].t) + ', dengan garis acuan di 0',
+        tip: (r) => [
+          {label: lz, value: num2(r.z), color: S1},
+          {label: 'Market cap', value: usdBig(r.mcap)},
+          {label: 'Realized cap', value: usdBig(r.rcap)}
+        ]
+      });
+    }
     renderRecon();
   }
 
   function renderRecon() {
+    const btn = document.querySelector('[data-png="recon-chart"]');
+    if (btn) btn.disabled = true;
     if (state.bgError) {
       msg(els.recon, 'Data BGeometrics tidak bisa diambil saat ini.');
       ['rmean', 'rmax', 'rn', 'bgspan'].forEach((k) => setText(k, 'n/a'));
@@ -645,6 +696,7 @@
     setText('rmax', abs.length ? pct(d3.max(abs), 2).replace('+', '') : 'n/a');
     if (rows.length < 2) { msg(els.recon, 'Rentang ini tidak beririsan dengan data gratis BGeometrics.'); return; }
     const ld = legendLabel('diff_pct', 'Selisih');
+    if (btn) btn.disabled = false;
     chart(els.recon, {
       rows, height: 180, log: false, yZero: false, ref: 0, onZoom,
       series: [{key: 'diff_pct', color: S1}],
@@ -763,8 +815,12 @@
     clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
     const W = +svg.getAttribute('width');
     const H = +svg.getAttribute('height');
-    const head = 44, foot = 28, scale = 2;
     const card = el.closest('.btc-card');
+    const legend = [...card.querySelectorAll('.btc-legend li[data-series]')].map((li) => ({
+      label: li.textContent.trim(),
+      color: getComputedStyle(li.querySelector('.btc-key-line')).backgroundColor
+    }));
+    const head = legend.length ? 64 : 44, foot = 28, scale = 2;
     const bg = getComputedStyle(card).backgroundColor;
     const body = getComputedStyle(document.body);
     const title = card.querySelector('h2').textContent;
@@ -781,10 +837,19 @@
       g.fillStyle = body.color;
       g.font = '600 16px ' + body.fontFamily;
       g.fillText(title, 12, 28);
+      g.font = '12px ' + body.fontFamily;
+      let lx = 12;
+      legend.forEach((it) => {
+        g.fillStyle = it.color;
+        g.fillRect(lx, 47, 16, 2);
+        g.fillStyle = body.color;
+        g.fillText(it.label, lx + 22, 52);
+        lx += 22 + g.measureText(it.label).width + 16;
+      });
       g.drawImage(img, 0, head);
       g.font = '12px ' + body.fontFamily;
       g.globalAlpha = 0.7;
-      g.fillText('Sumber: Coin Metrics Community (CC BY-NC 4.0), data per ' + fDay(last.t) + '. Edukasi, bukan rekomendasi.', 12, H + head + 18);
+      g.fillText('Sumber: ' + (btn.dataset.source || 'Coin Metrics Community (CC BY-NC 4.0)') + ', data per ' + fDay(last.t) + '. Edukasi, bukan rekomendasi.', 12, H + head + 18);
       c.toBlob((b) => b && saveBlob(b, 'btc-' + btn.dataset.name + '-' + last.date + '.png'), 'image/png');
     };
     img.src = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(clone)], {type: 'image/svg+xml;charset=utf-8'}));
@@ -792,8 +857,10 @@
 
   function downloadCsv() {
     if (!state.rp) return;
-    const lines = ['tanggal,harga_usd,realized_price_usd,mvrv,jarak_harga_pct'];
-    state.rp.forEach((r) => lines.push([r.date, r.price.toFixed(2), r.realized.toFixed(2), r.mvrv.toFixed(4), r.gap_pct.toFixed(2)].join(',')));
+    const lines = ['tanggal,harga_usd,realized_price_usd,mvrv,jarak_harga_pct,market_cap_usd,realized_cap_usd,mvrv_z_score'];
+    const opt = (v, d) => (v == null ? '' : v.toFixed(d));
+    state.rp.forEach((r) => lines.push([r.date, r.price.toFixed(2), r.realized.toFixed(2), r.mvrv.toFixed(4), r.gap_pct.toFixed(2),
+      opt(r.mcap, 0), opt(r.rcap, 0), opt(r.z, 4)].join(',')));
     saveBlob(new Blob([lines.join('\n') + '\n'], {type: 'text/csv;charset=utf-8'}), 'btc-realized-price-coinmetrics-' + state.rp[state.rp.length - 1].date + '.csv');
   }
 

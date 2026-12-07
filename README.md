@@ -8,11 +8,12 @@ Isi halaman:
 - Posisi dibanding riwayat: persentil MVRV (4 tahun dan semua riwayat), perubahan harga 7 dan 30 hari, jarak dari harga tertinggi, rentang harga 1 tahun.
 - Grafik harga vs realized price, dengan arsiran pada periode harga di bawah realized price dan penanda halving yang bisa dimatikan.
 - Statistik realized price: terbaru, perubahan 1, 7, dan 30 hari beserta nilai sebelumnya, persentil, nilai tertinggi, rentang 1 tahun, dan jumlah titik data.
-- Grafik MVRV dengan garis acuan di 1.
+- Grafik MVRV dengan garis acuan di 1; di skala linear sumbunya dipotong di 10 karena MVRV awal data (Juli 2010) sampai sekitar 146.
+- Realized cap (market cap / MVRV) dan grafik MVRV Z-Score, dengan simpangan baku market cap yang dihitung bertahap supaya tidak memakai data masa depan.
 - Cek silang ke BGeometrics: rata-rata dan maksimum selisih dalam rentang yang dipilih.
 - Rentang 1, 3, dan 6 bulan, 1 dan 4 tahun, sejak 2015, atau semua, plus skala linear atau log. Pilihan ikut tersimpan di URL, contohnya `?rentang=all&skala=log&halving=0`.
 - Zoom dengan menyeret mendatar di grafik mana pun (semua grafik ikut), dan tombol Atur ulang tampilan.
-- Unduh PNG tiap grafik dan unduh CSV seluruh riwayat.
+- Unduh PNG tiap grafik (dengan judul, legenda, dan sumber) dan unduh CSV seluruh riwayat, termasuk market cap, realized cap, dan Z-Score.
 - Tabel 30 hari terakhir, tabel peristiwa (halving dan periode harga di bawah realized price, masing-masing bisa dibuka di grafik), tanya jawab, dan cara baca.
 - Data Coin Metrics diambil ulang otomatis tiap 15 menit selama tab terlihat.
 
@@ -22,10 +23,12 @@ Halaman ini untuk edukasi, bukan rekomendasi beli atau jual.
 
 | Sumber | Metrik | Cara pakai | Lisensi |
 |---|---|---|---|
-| [Coin Metrics Community API](https://docs.coinmetrics.io/api/v4) | `PriceUSD`, `CapMVRVCur`, harian sejak 2010-07-18 | Diambil langsung dari browser. Kalau gagal, halaman memakai salinan di `data/btc_coinmetrics.json` | CC BY-NC 4.0: wajib atribusi, tidak untuk komersial |
+| [Coin Metrics Community API](https://docs.coinmetrics.io/api/v4) | `PriceUSD`, `CapMVRVCur`, `CapMrktCurUSD`, harian sejak 2010-07-18 | Diambil langsung dari browser. Kalau gagal, halaman memakai salinan di `data/btc_coinmetrics.json` | CC BY-NC 4.0: wajib atribusi, tidak untuk komersial |
 | [BGeometrics](https://charts.bgeometrics.com/) | Realized price, versi gratis telat 7 hari dan hanya 4 tahun terakhir | Diambil langsung dari browser, hanya untuk cek silang. Tidak disimpan di repo | Mengikuti ketentuan BGeometrics |
 
 Realized price dihitung sebagai `PriceUSD / CapMVRVCur`, karena metrik realized cap langsung (`CapRealUSD`) tidak dibuka untuk akses gratis. Rumus ini setara secara matematis: MVRV = market cap / realized cap = harga / realized price.
+
+Realized cap dihitung sebagai `CapMrktCurUSD / CapMVRVCur`. MVRV Z-Score = (market cap - realized cap) / simpangan baku market cap dari awal data sampai hari itu, mulai setelah 365 hari data.
 
 Kedua API mengizinkan permintaan langsung dari browser (CORS `*`), jadi situs ini tidak butuh server atau proses build.
 

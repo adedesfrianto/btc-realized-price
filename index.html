@@ -115,6 +115,8 @@
         <div><dt>Persentil semua riwayat</dt><dd><b data-v="s-qall"></b><span>sejak <span data-v="s-since"></span></span></dd></div>
         <div><dt>Tertinggi</dt><dd><b data-v="s-ath"></b><span><span data-v="s-athgap"></span> dari puncak <span data-v="s-athdate"></span></span></dd></div>
         <div><dt>Rentang 1 tahun</dt><dd><b data-v="s-yrange"></b><span>terendah sampai tertinggi</span></dd></div>
+        <div><dt>Realized cap</dt><dd><b data-v="s-rcap"></b><span>market cap <span data-v="s-mcap"></span></span></dd></div>
+        <div><dt>MVRV Z-Score</dt><dd><b data-v="s-z"></b><span>lihat grafik Z-Score di bawah</span></dd></div>
         <div><dt>Titik data</dt><dd><b data-v="s-n"></b><span>harian, <span data-v="s-since"></span> sampai <span data-v="s-lastdate"></span></span></dd></div>
       </dl>
       <p class="btc-note">Frekuensi harian, tanggal UTC. Aset BTC, satuan USD, kategori valuasi on-chain. Realized price bergerak lambat, jadi perubahan hariannya biasanya kecil dan tidak cocok dibaca sebagai sinyal jangka pendek.</p>
@@ -130,6 +132,17 @@
       <p class="btc-actions"><button type="button" class="btc-btn" data-png="mvrv-chart" data-name="mvrv">Unduh PNG</button></p>
     </section>
 
+    <section class="btc-card" id="grafik-z">
+      <h2 class="btc-h2">MVRV Z-Score</h2>
+      <ul class="btc-legend" aria-label="Legenda">
+        <li data-series="z"><span class="btc-key-line btc-s1"></span>MVRV Z-Score</li>
+        <li><span class="btc-key-ref"></span>Z = 0, market cap sama dengan realized cap</li>
+      </ul>
+      <div class="btc-chart btc-chart-mvrv" id="z-chart"></div>
+      <p class="btc-actions"><button type="button" class="btc-btn" data-png="z-chart" data-name="mvrv-z-score">Unduh PNG</button></p>
+      <p class="btc-note">Z = (market cap - realized cap) / simpangan baku market cap dari awal data sampai hari itu. Simpangan baku dihitung bertahap supaya nilai lama tidak memakai data masa depan, jadi angkanya bisa sedikit beda dengan penyedia lain. Nilai dimulai setelah 365 hari data. Realized cap = market cap / MVRV.</p>
+    </section>
+
     <section class="btc-card" id="cek-silang">
       <h2 class="btc-h2">Cek silang dengan BGeometrics</h2>
       <p class="btc-lede" id="recon-text">Dalam rentang yang dipilih, realized price turunan Coin Metrics berbeda rata-rata <b data-v="rmean"></b> dari angka BGeometrics, paling jauh <b data-v="rmax"></b>, dari <b data-v="rn"></b> hari yang tanggalnya ada di kedua sumber.</p>
@@ -138,7 +151,7 @@
         <li><span class="btc-key-ref"></span>Selisih 0%</li>
       </ul>
       <div class="btc-chart btc-chart-recon" id="recon-chart"></div>
-      <p class="btc-actions"><button type="button" class="btc-btn" data-png="recon-chart" data-name="cek-silang">Unduh PNG</button></p>
+      <p class="btc-actions"><button type="button" class="btc-btn" data-png="recon-chart" data-name="cek-silang" data-source="Coin Metrics Community (CC BY-NC 4.0) dan BGeometrics">Unduh PNG</button></p>
       <p class="btc-note">Selisih = (Coin Metrics / BGeometrics - 1) x 100. Data gratis BGeometrics hanya tersedia <span data-v="bgspan"></span>, dengan jeda sekitar 7 hari.</p>
     </section>
 
@@ -181,6 +194,8 @@
         <dd>MVRV di bawah 1, jadi rata-rata pemegang sedang rugi di atas kertas. Periode seperti ini ditandai dengan area abu-abu di grafik harga. Jumlah siklusnya sedikit, jadi ini bahan membaca kondisi, bukan sinyal beli.</dd>
         <dt>Apa bedanya dengan True Market Mean?</dt>
         <dd>True Market Mean, yang di beberapa situs dilabeli rata-rata biaya investor aktif, adalah ukuran lain dari harga perolehan. Metrik itu tidak tersedia di data gratis Coin Metrics, jadi tidak dihitung di halaman ini.</dd>
+        <dt>Apa itu MVRV Z-Score?</dt>
+        <dd>Selisih market cap dan realized cap, dibagi simpangan baku market cap sepanjang riwayat sampai hari itu. Angka ini menunjukkan seberapa jauh harga dari harga perolehan rata-rata, diukur dengan skala gejolak historisnya. Di halaman ini nilainya dihitung dari market cap dan MVRV Coin Metrics, jadi bisa sedikit beda dengan penyedia lain. Puncak siklusnya cenderung turun dari siklus ke siklus, jadi ambang tetap dari masa lalu tidak bisa dipakai begitu saja.</dd>
         <dt>Apa arti persentil MVRV?</dt>
         <dd>Persen hari dalam periode itu dengan MVRV sama atau lebih rendah dari hari ini. Nilai tinggi berarti MVRV sedang relatif tinggi dibanding riwayatnya sendiri. Riwayatnya hanya beberapa siklus, jadi jangan dibaca sebagai peluang.</dd>
       </dl>
@@ -191,7 +206,7 @@
       <ul>
         <li><b>Realized price</b> adalah nilai seluruh BTC yang beredar, masing-masing dihargai pada harga saat koin itu terakhir berpindah on-chain, lalu dibagi jumlah suplai. Angka ini bisa dibaca sebagai rata-rata harga beli pemegang.</li>
         <li><b>MVRV</b> adalah market cap dibagi realized cap, sama dengan harga dibagi realized price.</li>
-        <li>Realized price di halaman ini dihitung sebagai harga / MVRV dari Coin Metrics Community API (metrik PriceUSD dan CapMVRVCur). Metrik realized cap langsung tidak dibuka untuk akses gratis.</li>
+        <li>Realized price di halaman ini dihitung sebagai harga / MVRV dari Coin Metrics Community API (metrik PriceUSD dan CapMVRVCur). Metrik realized cap langsung (CapRealUSD) tidak dibuka untuk akses gratis, jadi realized cap dihitung sebagai market cap (CapMrktCurUSD) / MVRV.</li>
         <li>Tiap penyedia menghitung realized cap dengan cara yang sedikit berbeda, jadi angkanya tidak persis sama dengan penyedia lain. Bagian cek silang menunjukkan besar bedanya terhadap BGeometrics.</li>
         <li>Data diambil langsung dari API setiap halaman dibuka, lalu diambil ulang tiap 15 menit selama tab terlihat. Kalau API Coin Metrics tidak bisa dihubungi, halaman memakai salinan data yang tersimpan di repo, dan baris status di atas menyebutkannya.</li>
       </ul>
