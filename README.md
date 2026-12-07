@@ -16,6 +16,7 @@ Isi halaman:
 - Unduh PNG tiap grafik (dengan judul, legenda, dan sumber) dan unduh CSV seluruh riwayat, termasuk market cap, realized cap, dan Z-Score.
 - Tabel 30 hari terakhir, tabel peristiwa (halving dan periode harga di bawah realized price, masing-masing bisa dibuka di grafik), tanya jawab, dan cara baca.
 - Data Coin Metrics diambil ulang otomatis tiap 15 menit selama tab terlihat.
+- Navigasi bagian di bawah judul; link ke bagian yang dilipat (misalnya `#peristiwa`) ikut membukanya, juga saat dibuka langsung dari URL.
 
 Halaman ini untuk edukasi, bukan rekomendasi beli atau jual.
 

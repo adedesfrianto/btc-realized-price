@@ -818,6 +818,18 @@
     frame = requestAnimationFrame(renderCharts);
   }).observe(els.price);
 
+  // Link ke bagian yang dilipat (details) ikut membukanya.
+  const openTarget = (hash) => {
+    const el = hash && hash.length > 1 ? document.getElementById(decodeURIComponent(hash.slice(1))) : null;
+    if (el && el.tagName === 'DETAILS') el.open = true;
+  };
+  document.addEventListener('click', (ev) => {
+    const a = ev.target.closest('a[href^="#"]');
+    if (a) openTarget(a.getAttribute('href'));
+  });
+  window.addEventListener('hashchange', () => openTarget(location.hash));
+  openTarget(location.hash);
+
   // ---------- Unduh ----------
 
   function saveBlob(blob, name) {

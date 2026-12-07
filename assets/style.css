@@ -139,3 +139,8 @@ a { color: var(--series-1); }
   .btc-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
   .btc-stats dd b { font-size: 15px; }
 }
+
+.btc-nav { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; padding: 2px 0; }
+.btc-nav a { color: var(--text-2); text-decoration: none; }
+.btc-nav a:hover { color: var(--text); text-decoration: underline; }
+.btc-nav a:focus-visible { outline: 2px solid var(--ref); outline-offset: 2px; border-radius: 2px; }

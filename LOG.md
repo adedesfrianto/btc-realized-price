@@ -13,3 +13,4 @@
 - 2026-12-07: zoom ikut tersimpan di URL (`dari`, `sampai`); parameter rusak diabaikan. Diuji 4 kasus: muat dari URL, ganti skala, atur ulang, parameter rusak.
 - 2026-12-07: zoom lewat keyboard saat grafik difokus (+ memperbesar di sekitar titik terpilih, - kembali). Diuji: fokus tetap di grafik, URL bersih setelah kembali, 0 error. Mode terang dicek lewat screenshot.
 - 2026-12-07: di lebar 390px, membuka tabel peristiwa melebarkan dokumen ke 611px karena label pembaca layar berposisi absolute tidak ikut terpotong wadah tabel; wadah diberi position relative, lebar kembali 375px. Statistik dua kolom di layar sempit.
+- 2026-12-07: navigasi bagian di bawah judul, padanan tab metrik terkait di halaman referensi; link dan hash URL membuka bagian yang dilipat. Auto refresh diuji ulang dengan waktu virtual 17 menit: status bergeser, rentang tetap, 0 error.
